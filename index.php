@@ -1,5 +1,5 @@
 <?php
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/config.php';
+require_once __DIR__.'/core/config.php';
 
 $default_page = "home";
 $user = [];
@@ -73,7 +73,7 @@ switch ($page) {
 		return;
 
 	case 'slots_game':
-		require_once $_SERVER["DOCUMENT_ROOT"].'/core/libs/mobiledetect/mobiledetectlib/Mobile_Detect.php';
+		require_once __DIR__.'/core/libs/mobiledetect/mobiledetectlib/Mobile_Detect.php';
 
 		$pagen = $page;
 		
@@ -1195,7 +1195,7 @@ function getTemplatePageM($name, $page, $name_page, $in1 = null, $in2 = null) {
 		extract($in2);
 	}
 	ob_start();
-	require_once $_SERVER["DOCUMENT_ROOT"].'/core/pages/'.$name_page.'.php';
+			require_once __DIR__.'/core/pages/'.$name_page.'.php';
 	$text = ob_get_clean();
 	return $text;
 }

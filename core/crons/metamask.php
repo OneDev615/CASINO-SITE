@@ -1,5 +1,5 @@
 <?php
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/config.php';
+require_once dirname(__DIR__, 2).'/core/config.php';
 
 $Config = new Config();
 $DataBase = new DataBase();

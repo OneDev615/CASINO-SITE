@@ -466,9 +466,13 @@ function connect_socket() {
 		// SOCKET = io(`178.128.197.126:${PORT}`);
 		//notify('info', 'Connecting!');
 		const isDebug = localStorage.getItem('vgowitch_debug_url');
-		// if(isDebug) SOCKET
-		// SOCKET = io(isDebug ? isDebug : `:${PORT}`, {secure: true});
-		SOCKET = io(isDebug ? isDebug : `https://demo.mortalsoft.online:2053`, {secure: true});
+		const socketProtocol = window.location.protocol === 'https:' ? 'https' : 'http';
+		const socketHost = window.location.hostname || 'localhost';
+		const socketUrl = isDebug
+			? (/^https?:\/\//.test(isDebug) ? isDebug : `${socketProtocol}://${isDebug}`)
+			: `${socketProtocol}://${socketHost}:${PORT}`;
+
+		SOCKET = io(socketUrl, { secure: socketProtocol === 'https' });
 
 		SOCKET.on('live bet', data => {
 			newLiveWin(data.game, data.player, data.wager, data.multi, data.payout);

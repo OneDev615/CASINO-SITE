@@ -1,5 +1,5 @@
 const config = {
-	is_prod: true,
+	is_prod: false,
 	
 	config_site: {
 		name: 'MortalSoft',
@@ -34,10 +34,10 @@ const config = {
 		server_port: 2053,
 		
 		database: {
-			database : 'replace_db',
-			host : '127.0.0.1',
-			user : 'replace_user',
-			password : 'replace_pass'
+			database : 'casino',
+			host : 'localhost',
+			user : 'root',
+			password : ''
 		},
 		
 		level: {

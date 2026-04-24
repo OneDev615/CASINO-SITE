@@ -6,9 +6,11 @@
 //   RENT YOUR SLOTS API https://mortalsoft.online  //
 //**************************************************//
 
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/sql.php';
-require $_SERVER["DOCUMENT_ROOT"].'/core/libs/autoload.php';
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/loader.php';
+$projectRoot = dirname(__DIR__);
+
+require_once $projectRoot.'/core/sql.php';
+require $projectRoot.'/core/libs/autoload.php';
+require_once $projectRoot.'/core/loader.php';
 
 
 $DataBase = new DataBase();

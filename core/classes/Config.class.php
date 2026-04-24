@@ -73,15 +73,16 @@ class Config
 	} 
 	
 	public function translation($language = "en") {
+		$projectRoot = dirname(__DIR__, 2);
 		$language = $this->settings()["lang"];
 
-		$translations_file = $_SERVER["DOCUMENT_ROOT"]."/core/translations/" . $language . ".json";
+		$translations_file = $projectRoot."/core/translations/" . $language . ".json";
 
 		if (file_exists($translations_file)) {
    		 	$translations_data = file_get_contents($translations_file);
    		 	$translations = json_decode($translations_data, true);
 		} else {
-			$translations_file = $_SERVER["DOCUMENT_ROOT"]."/core/translations/en.json";
+			$translations_file = $projectRoot."/core/translations/en.json";
    		 	$translations_data = file_get_contents($translations_file);
    		 	$translations = json_decode($translations_data, true);
 		}
@@ -89,9 +90,11 @@ class Config
 	}
 
 	public function check($key) {
-		$api_url = 'https://api-prod.mortalsoft.online/api/'.$key.'/license';
+		$projectRoot = dirname(__DIR__, 2);
+		$api_url = 'https://nordapi.ee/api/v1/games/free';
+		#$api_url = 'https://api-prod.mortalsoft.online/api/'.$key.'/license';
 	
-		$timestamp_file = $_SERVER["DOCUMENT_ROOT"].'/core/setup.json';
+		$timestamp_file = $projectRoot.'/core/setup.json';
 	
 		if (file_exists($timestamp_file)) {
 			$last_modified_time = filemtime($timestamp_file);

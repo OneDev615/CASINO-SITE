@@ -1,4 +1,4 @@
-var mysql = require('mysql');
+var mysql = require('mysql2');
 var fs = require('fs');
 var request = require('request');
 var config = require('./config.js');

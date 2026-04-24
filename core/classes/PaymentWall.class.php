@@ -1,5 +1,5 @@
 <?php
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/libs/paymentwall/paymentwall-php/lib/paymentwall.php';
+require_once dirname(__DIR__, 2).'/core/libs/paymentwall/paymentwall-php/lib/paymentwall.php';
 
 class PaymentWall {
     private $publicKey;

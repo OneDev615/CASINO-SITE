@@ -31,7 +31,8 @@ Follow these steps to set up your casino site on Ubuntu 20.04 / 22 or Debian 10 
 - `/callback/slot` - SLOT
 - `/callback/pix` - PIX
 - `/callback/nowpayments` - NowPayments
-- `/callback/paymentwall` - PaymentWall
+- `/callback/paymentwall` - PaymentWalnpm run dev
+
 - `/callback/stripe` - Stripe
 
 **TO GET YOUR SLOT GAMES API ORDER AT** [https://mortalsoft.net](https://mortalsoft.net)

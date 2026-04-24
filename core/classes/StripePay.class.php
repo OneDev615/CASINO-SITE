@@ -1,5 +1,5 @@
-<?php 
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/libs/stripe/stripe-php/init.php';
+<?php
+require_once dirname(__DIR__, 2).'/core/libs/stripe/stripe-php/init.php';
 use Stripe\Stripe;
 
 class StripePay {

@@ -18,7 +18,7 @@ const getAllProviderGames = () => {
   console.log(`Start time: ${new Date().toGMTString()}`);
 
   this.getSingleGame = async (i, cb) => {
-    fetch(`https://api-prod.mortalsoft.online/api/`+APIKEY+`/listGames`, {method: 'GET'})
+    fetch(`https://nordapi.ee/api/v1/games/free`, {method: 'GET'})
     .then(res => res.json())
     .then((d) => {
       var list = d.data;

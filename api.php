@@ -1,7 +1,7 @@
 <?php 
 header('Content-Type: application/json');
 
-require_once $_SERVER["DOCUMENT_ROOT"].'/core/config.php';
+require_once __DIR__.'/core/config.php';
 
 $api = $_GET["action"] ?? null;
 
@@ -88,7 +88,7 @@ switch($api) {
             }
         break;
     case "paymentwall":
-        require_once $_SERVER["DOCUMENT_ROOT"].'/core/libs/paymentwall/paymentwall-php/lib/paymentwall.php';
+            require_once __DIR__.'/core/libs/paymentwall/paymentwall-php/lib/paymentwall.php';
         $Config = new Config();
         $Other = new Other();
         $paymentwallconfig = $Config->api("paymentwall");
