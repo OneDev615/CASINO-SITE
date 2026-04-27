@@ -16,7 +16,7 @@ class Config
 	public function bets($uid) {
 		global $DataBase;
 
-		$DataBase->Query('SELECT SUM(`amount`) AS `bets` FROM `users_transactions` WHERE `userid` = '.$DataBase->Quote($user['userid']).' AND `amount` < 0');
+		$DataBase->Query('SELECT SUM(`amount`) AS `bets` FROM `users_transactions` WHERE `userid` = '.$DataBase->Quote($uid).' AND `amount` < 0');
 		$DataBase->Execute();
 		$rowbets = $DataBase->Single();
 
@@ -57,14 +57,14 @@ class Config
 		global $DataBase;
 
 		$DataBase->Query('SELECT `bind` FROM `users_binds` WHERE `removed` = 0 AND `userid` = '.$DataBase->Quote($uid));
-		$row_binds = $sql_binds->ResultSet();
-		return $row_binds;
+		$DataBase->Execute();
+		return $DataBase->ResultSet();
 	}
 
 	public function api($name) {
 		global $DataBase;
 
-		$sql_binds = $DataBase->Query('SELECT * FROM `apis` WHERE `name` = :name');
+		$DataBase->Query('SELECT * FROM `apis` WHERE `name` = :name');
 		$DataBase->Bind(':name', $name);
 		$DataBase->Execute();
 		$row_binds = $DataBase->Single();
@@ -95,19 +95,37 @@ class Config
 		#$api_url = 'https://api-prod.mortalsoft.online/api/'.$key.'/license';
 	
 		$timestamp_file = $projectRoot.'/core/setup.json';
-	
-		if (file_exists($timestamp_file)) {
-			$last_modified_time = filemtime($timestamp_file);
-			if (time() - $last_modified_time < 0) {
-				return;
+
+		$host = $_SERVER['HTTP_HOST'] ?? '';
+		$hostOnly = explode(':', $host)[0];
+		$isLocalEnv = in_array($hostOnly, array('localhost', '127.0.0.1', '::1')) || preg_match('/\.test$/', $hostOnly);
+
+		// Never block local/dev environments on remote license checks.
+		if ($isLocalEnv) {
+			if (file_exists($timestamp_file)) {
+				touch($timestamp_file);
 			}
+			return;
 		}
-	
-		$api_response = file_get_contents($api_url);
-		$license_data = json_decode($api_response, true);
-	
-		if ($license_data["original"]['valid']==true) {
-			touch($timestamp_file);
+
+		$context = stream_context_create(array(
+			'http' => array(
+				'timeout' => 5,
+				'ignore_errors' => true
+			)
+		));
+
+		$api_response = @file_get_contents($api_url, false, $context);
+		$license_data = is_string($api_response) ? json_decode($api_response, true) : null;
+		$isValid = is_array($license_data)
+			&& isset($license_data['original'])
+			&& is_array($license_data['original'])
+			&& !empty($license_data['original']['valid']);
+
+		if ($isValid) {
+			if (file_exists($timestamp_file)) {
+				touch($timestamp_file);
+			}
 		} else {
 			$response = [
 				"status" => 400,

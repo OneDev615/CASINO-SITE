@@ -3,6 +3,8 @@ const config = {
 	
 	config_site: {
 		name: 'MortalSoft',
+		// Test mode: disable all game engines/background loops.
+		disable_all_games: true,
 		
 		url: 'https://demo.mortalsoft.online',
 		root: '/',
@@ -29,6 +31,21 @@ const config = {
 		
 		steam: {
 			apikey: '',
+		},
+
+		sportsbook: {
+			// Free key from https://odds-api.io/ (or set env ODDS_API_KEY)
+			odds_api_key: '2af88e6fd87f0c8ef30647c25f412849c193a9b04e682ce759010f7521ba8e0f'
+		},
+
+		slots: {
+			// SlotsLaunch provides iframe embeds like:
+			// https://slotslaunch.com/iframe/<GAME_ID>?token=<TOKEN>
+			// You can override with env vars SLOTSLAUNCH_TOKEN and SLOTSLAUNCH_ORIGIN.
+			slotslaunch: {
+				token: process.env.SLOTSLAUNCH_TOKEN || '6PLVFjTojFSid5TlUziLpOnyoVNdt4yUXKVfLTtYt53wYvDFip',
+				origin: process.env.SLOTSLAUNCH_ORIGIN || 'casino-site.test'
+			}
 		},
 	
 		server_port: 2053,
@@ -177,7 +194,7 @@ const config = {
 		
 		games: {
 			roulette: {
-				active: true,
+				active: false,
 				timer: 20,
 				cooldown_rolling: 10,
 				total_bets: 3,
@@ -186,14 +203,14 @@ const config = {
 			},
 			
 			crash: {
-				active: true,
+				active: false,
 				timer: 5,
 				max_profit: 5000.00,
 				instant_chance: 5
 			},
 			
 			coinflip: {
-				active: true,
+				active: false,
 				commission: 2,
 				cancel: false,
 				timer_cancel: 1 * 60 * 60,
@@ -202,24 +219,24 @@ const config = {
 			},
 			
 			jackpot: {
-				active: true,
+				active: false,
 				commission: 2,
 				timer: 30,
 				total_bets: 5,
 			},
 			
-			dice: { active: true},
-			plinko: { active: true },
+			dice: { active: false},
+			plinko: { active: false },
 			
 			unbox: {
-				active: true,
+				active: false,
 				cases: require('./cases.js'),
 			},
 			
-			minesweeper: { active: true },
-			tower: { active: true },
-			betMatches: { active: true },
-			slots: { active: true }
+			minesweeper: { active: false },
+			tower: { active: false },
+			betMatches: { active: false },
+			slots: { active: false }
 		}
 	},
 	

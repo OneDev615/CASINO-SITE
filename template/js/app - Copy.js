@@ -447,10 +447,7 @@ function connect_socket() {
 		});
 		SOCKET.on('connect_error', function(msg) {
 			if(disconnected) return;
-			toastr['warning']('Reconnecting!', '', {
-				timeOut: 0,
-				extendedTimeOut: 0
-			});
+			
 			disconnected = true;
 		});
 	}

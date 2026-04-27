@@ -366,13 +366,21 @@ CREATE TABLE `coinflip_games` (
 CREATE TABLE `crash_bets` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `userid` BIGINT,
+  `name` VARCHAR(255),
+  `avatar` VARCHAR(255),
+  `xp` BIGINT DEFAULT 0,
   `amount` DECIMAL(18,8),
+  `game_id` BIGINT,
+  `auto_cashout` DECIMAL(10,2) DEFAULT 0,
+  `cashedout` INT DEFAULT 0,
+  `point_cashedout` DECIMAL(10,2) DEFAULT 0,
   `hash` VARCHAR(255),
   `secret` VARCHAR(255),
   `point` DECIMAL(10,2),
   `ended` INT DEFAULT 0,
   `time` BIGINT NOT NULL,
   INDEX `userid_idx` (`userid`),
+  INDEX `game_id_idx` (`game_id`),
   INDEX `ended_idx` (`ended`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -400,9 +408,15 @@ CREATE TABLE `dice_bets` (
 CREATE TABLE `roulette_bets` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `userid` BIGINT,
+  `name` VARCHAR(255),
+  `avatar` VARCHAR(255),
+  `xp` BIGINT DEFAULT 0,
   `amount` DECIMAL(18,8),
+  `color` VARCHAR(20),
+  `game_id` BIGINT,
   `time` BIGINT NOT NULL,
-  INDEX `userid_idx` (`userid`)
+  INDEX `userid_idx` (`userid`),
+  INDEX `game_id_idx` (`game_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `roulette_rolls` (
@@ -418,9 +432,16 @@ CREATE TABLE `roulette_rolls` (
 CREATE TABLE `jackpot_bets` (
   `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `userid` BIGINT,
+  `name` VARCHAR(255),
+  `avatar` VARCHAR(255),
+  `xp` BIGINT DEFAULT 0,
   `amount` DECIMAL(18,8),
+  `ticket_min` BIGINT DEFAULT 0,
+  `ticket_max` BIGINT DEFAULT 0,
+  `gameid` BIGINT,
   `time` BIGINT NOT NULL,
-  INDEX `userid_idx` (`userid`)
+  INDEX `userid_idx` (`userid`),
+  INDEX `gameid_idx` (`gameid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `jackpot_history` (
@@ -497,6 +518,38 @@ CREATE TABLE `live_bets` (
   `time` BIGINT NOT NULL,
   INDEX `userid_idx` (`userid`),
   INDEX `game_idx` (`game`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `rain_history` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `amount` DECIMAL(18,8) DEFAULT 0,
+  `time_roll` BIGINT NOT NULL,
+  `time_create` BIGINT NOT NULL,
+  `ended` INT DEFAULT 0,
+  INDEX `ended_idx` (`ended`),
+  INDEX `time_roll_idx` (`time_roll`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `rain_bets` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `userid` BIGINT NOT NULL,
+  `level` INT DEFAULT 1,
+  `tickets` VARCHAR(64),
+  `id_rain` BIGINT NOT NULL,
+  `winning` DECIMAL(18,8) DEFAULT 0,
+  `time` BIGINT NOT NULL,
+  INDEX `userid_idx` (`userid`),
+  INDEX `id_rain_idx` (`id_rain`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `rain_tips` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `userid` BIGINT NOT NULL,
+  `amount` DECIMAL(18,8) NOT NULL,
+  `id_rain` BIGINT NOT NULL,
+  `time` BIGINT NOT NULL,
+  INDEX `userid_idx` (`userid`),
+  INDEX `id_rain_idx` (`id_rain`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================

@@ -89,13 +89,31 @@ class Other {
     }
 
     public function getUserLocation($ip){
-        $json = file_get_contents('http://ipinfo.io/' . $ip . '/geo');
-        $json = json_decode($json, true);
-        $country = $json['country'];
-        $region = $json['region'];
-        $city = $json['city'];
+        try {
+            if(!$ip || $ip === '::1' || $ip === '127.0.0.1') return 'Localhost';
 
-        return $city . ', ' . $region . ', ' . $country;
+            $ctx = stream_context_create(array(
+                'http' => array(
+                    'timeout' => 2,
+                    'ignore_errors' => true
+                )
+            ));
+            $raw = @file_get_contents('http://ipinfo.io/' . urlencode($ip) . '/geo', false, $ctx);
+            if(!$raw) return 'Unknown';
+
+            $json = json_decode($raw, true);
+            if(!is_array($json)) return 'Unknown';
+
+            $country = isset($json['country']) ? $json['country'] : '';
+            $region = isset($json['region']) ? $json['region'] : '';
+            $city = isset($json['city']) ? $json['city'] : '';
+
+            $parts = array_filter(array($city, $region, $country), function($v){ return trim(strval($v)) !== ''; });
+            if(count($parts) <= 0) return 'Unknown';
+            return implode(', ', $parts);
+        } catch (Exception $e) {
+            return 'Unknown';
+        }
     }
 
     public function convertCurrency($amount, $toCurrency, $reverse = false) {

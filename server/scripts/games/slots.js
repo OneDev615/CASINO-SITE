@@ -1,5 +1,6 @@
 const fs = require('fs');
 const fetch = require('node-fetch');
+const axios = require('axios');
 const crypto = require('crypto');
 const yaml = require('js-yaml');
 
@@ -485,6 +486,104 @@ const SSVALUES = {
   }
 }
 
+const getSlotsLaunchToken = () => {
+  if (process.env.SLOTSLAUNCH_TOKEN) return process.env.SLOTSLAUNCH_TOKEN;
+  if (config && config.config_site && config.config_site.slots && config.config_site.slots.slotslaunch) {
+    return config.config_site.slots.slotslaunch.token || '';
+  }
+  return '';
+};
+
+// Provider id format:
+// - slotslaunch:<id> => direct iframe embed https://slotslaunch.com/iframe/<id>?token=...
+// - cryptospin:<id>  => legacy cryptospin createSession flow
+// - <digits>         => treated as cryptospin id (backward compatible)
+const parseSlotGameRef = (raw) => {
+  const s = String(raw || '').trim();
+  if (!s) return { provider: 'local', id: '' };
+
+  const idx = s.indexOf(':');
+  if (idx > 0) {
+    const provider = s.slice(0, idx).toLowerCase();
+    const id = s.slice(idx + 1);
+    return { provider, id };
+  }
+
+  if (/^\d+$/.test(s)) return { provider: 'cryptospin', id: s };
+  return { provider: 'local', id: s };
+};
+
+// Simple "no-token" providers (iframe embeds) + local demos.
+// These are intentionally curated/allowlisted so the backend won't become an open proxy to arbitrary URLs.
+const CURATED_SLOT_GAMES = [
+  {
+    title: 'Local Slot Demo (Classic)',
+    identifier: 'local:classic',
+    identifier2: 'local:classic',
+    provider: 'local',
+    producer: 'Local',
+    category: 'slots',
+    feature_group: 'new',
+    image: '/template/img/home/Slots.png'
+  },
+  {
+    title: 'Local Slot Demo (Fruits)',
+    identifier: 'local:fruits',
+    identifier2: 'local:fruits',
+    provider: 'local',
+    producer: 'Local',
+    category: 'slots',
+    feature_group: 'new',
+    image: '/template/img/home/Slots.png'
+  },
+  {
+    title: 'iDev: Casino Slot Machine',
+    identifier: 'idev:casino-slot-machine',
+    identifier2: 'idev:casino-slot-machine',
+    provider: 'idev',
+    producer: 'iDev.Games',
+    category: 'slots',
+    feature_group: 'new',
+    image: '/template/img/home/Slots.png'
+  },
+  {
+    title: 'GitHub Demo: HTML5 Slot Machine',
+    identifier: 'github:johakr-html5-slot-machine',
+    identifier2: 'github:johakr-html5-slot-machine',
+    provider: 'github',
+    producer: 'OpenSource',
+    category: 'slots',
+    feature_group: 'new',
+    image: '/template/img/home/Slots.png'
+  },
+  {
+    title: 'GitHub Demo: Slot Machine (Agilulfo)',
+    identifier: 'github:agilul-slotmachine',
+    identifier2: 'github:agilul-slotmachine',
+    provider: 'github',
+    producer: 'OpenSource',
+    category: 'slots',
+    feature_group: 'new',
+    image: '/template/img/home/Slots.png'
+  },
+  {
+    title: 'GitHub Demo: Slot Phaser (Agilulfo)',
+    identifier: 'github:agilul-slot-phaser',
+    identifier2: 'github:agilul-slot-phaser',
+    provider: 'github',
+    producer: 'OpenSource',
+    category: 'slots',
+    feature_group: 'new',
+    image: '/template/img/home/Slots.png'
+  }
+];
+
+const GITHUB_SLOT_URLS = {
+  'johakr-html5-slot-machine': 'https://johakr.github.io/html5-slot-machine/',
+  'agilul-slotmachine': 'https://agilul.github.io/slotmachine/',
+  'agilul-slot-phaser': 'https://agilul.github.io/slot-phaser/'
+};
+
 
 
 let processed_actions = {};
@@ -502,11 +601,33 @@ let activeGames = {};
 */
 app.get('/backend/games', (req, res) => {
   const games = JSON.parse(fs.readFileSync('./b_games_all.json', 'utf8'));
+  let runtimeCfg = { disabled_game_ids: [], disabled_providers: [] };
+  try {
+    const runtimeRaw = fs.readFileSync('./white_label_runtime.json', 'utf8');
+    const parsed = JSON.parse(runtimeRaw);
+    if (parsed && typeof parsed === 'object') runtimeCfg = parsed;
+  } catch (_) {}
+
+  const disabledGameSet = new Set((Array.isArray(runtimeCfg.disabled_game_ids) ? runtimeCfg.disabled_game_ids : []).map((x) => String(x).toLowerCase()));
+  const disabledProviderSet = new Set((Array.isArray(runtimeCfg.disabled_providers) ? runtimeCfg.disabled_providers : []).map((x) => String(x).toLowerCase()));
+
   let games2 = [];
   let games3 = [];
   let games4 = [];
 
+  // Always prepend curated games (no API key required). Deduplicate by identifier2.
+  const curated = Array.isArray(CURATED_SLOT_GAMES) ? CURATED_SLOT_GAMES : [];
+  const seen = new Set(curated.map((g) => String(g && g.identifier2 || '').toLowerCase()).filter(Boolean));
+
   for(let i in games) {
+    const key = String(games[i] && games[i].identifier2 || '').toLowerCase();
+    if (key && seen.has(key)) continue;
+    if (String(games[i] && games[i].provider || '').toLowerCase() === 'nordapi') continue;
+    if (key && disabledGameSet.has(key)) continue;
+
+    const providerKey = String((games[i] && (games[i].provider || games[i].producer)) || '').toLowerCase();
+    if (providerKey && disabledProviderSet.has(providerKey)) continue;
+
     if(games[i].provider == 'pushgaming') {
       games3.push(games[i]);
     } else {
@@ -516,21 +637,376 @@ app.get('/backend/games', (req, res) => {
 
   games4 = [...games3, ...games2];
 
-  res.send(games4);
+  res.send([...curated, ...games4]);
+});
+
+// Quick sanity endpoint to verify what catalog the Node server is serving (useful on Windows/Laragon setups).
+app.get('/backend/debug/games-info', (req, res) => {
+  try {
+    const p = './b_games_all.json';
+    const stat = fs.statSync(p);
+    const games = JSON.parse(fs.readFileSync(p, 'utf8'));
+
+    const providers = {};
+    let slotsLaunchCount = 0;
+
+    for (const g of games) {
+      const prov = String(g && (g.provider || g.producer) || 'unknown');
+      providers[prov] = (providers[prov] || 0) + 1;
+      if (String(g && g.identifier2 || '').toLowerCase().startsWith('slotslaunch:')) slotsLaunchCount += 1;
+    }
+
+    return res.send({
+      cwd: process.cwd(),
+      file: p,
+      lastWriteTime: stat.mtime.toISOString(),
+      bytes: stat.size,
+      total: Array.isArray(games) ? games.length : 0,
+      slotslaunch: {
+        configured: !!getSlotsLaunchToken(),
+        tokenPresent: !!getSlotsLaunchToken(),
+        gamesInCatalog: slotsLaunchCount
+      },
+      topProviders: Object.entries(providers)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([name, count]) => ({ name, count }))
+    });
+  } catch (e) {
+    return res.status(500).send({ error: String(e && e.message ? e.message : e) });
+  }
+});
+
+// Test SlotsLaunch API connectivity/config without exposing the token.
+app.get('/backend/debug/slotslaunch-test', async (req, res) => {
+  const tokenPresent = !!getSlotsLaunchToken();
+  const origin =
+    (process.env.SLOTSLAUNCH_ORIGIN) ||
+    (config && config.config_site && config.config_site.slots && config.config_site.slots.slotslaunch && config.config_site.slots.slotslaunch.origin) ||
+    'casino-site.test';
+
+  if (!tokenPresent) {
+    return res.status(400).send({
+      ok: false,
+      error: 'Missing SLOTSLAUNCH_TOKEN (env) or config_site.slots.slotslaunch.token.',
+      origin
+    });
+  }
+
+  const url = `https://slotslaunch.com/api/games?token=${encodeURIComponent(getSlotsLaunchToken())}&page=1&per_page=1&order_by=updated_at&order=desc&published=1`;
+
+  const extractList = (json) => {
+    if (!json) return [];
+    if (Array.isArray(json)) return json;
+    if (Array.isArray(json.data)) return json.data;
+    if (json.message && Array.isArray(json.message.data)) return json.message.data;
+    if (Array.isArray(json.games)) return json.games;
+    if (json.data && json.data.data && Array.isArray(json.data.data)) return json.data.data;
+    return [];
+  };
+
+  try {
+    const r = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Origin: origin
+      }
+    });
+
+    const contentType = r.headers.get('content-type') || '';
+    const bodyText = await r.text();
+    let json = null;
+    try { json = JSON.parse(bodyText); } catch (_) { json = null; }
+
+    const data = extractList(json);
+    const meta = json && json.meta ? json.meta : null;
+
+    return res.status(r.ok ? 200 : r.status).send({
+      ok: r.ok,
+      status: r.status,
+      contentType,
+      originSent: origin,
+      meta,
+      sample: data[0]
+        ? { id: data[0].id, name: data[0].name, provider: data[0].provider_slug || data[0].provider, thumb: data[0].thumb }
+        : null,
+      hint: data.length === 0
+        ? 'If ok=true but sample=null, your token is valid but the API returned no games. Check that the Origin header matches the host set on the SlotsLaunch token page (no protocol, usually no port).'
+        : null,
+      rawPreview: !json ? bodyText.slice(0, 220) : undefined
+    });
+  } catch (e) {
+    return res.status(500).send({ ok: false, error: String(e && e.message ? e.message : e), originSent: origin });
+  }
+});
+
+const getSportsbookApiKey = () => {
+  if (process.env.ODDS_API_KEY) return process.env.ODDS_API_KEY;
+  if (config && config.config_site && config.config_site.sportsbook && config.config_site.sportsbook.odds_api_key) {
+    return config.config_site.sportsbook.odds_api_key;
+  }
+
+  return '';
+};
+
+const callOddsApi = async (path, params = {}) => {
+  const apiKey = getSportsbookApiKey();
+  if (!apiKey) {
+    return { ok: false, status: 400, error: 'Missing ODDS_API_KEY (env or config_site.sportsbook.odds_api_key).' };
+  }
+
+  const searchParams = new URLSearchParams({ ...params, apiKey });
+  const url = `https://api.odds-api.io/v3/${path}?${searchParams.toString()}`;
+
+  try {
+    const response = await fetch(url, { method: 'GET' });
+    const contentType = response.headers.get('content-type') || '';
+    const data = contentType.includes('application/json') ? await response.json() : await response.text();
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        error: typeof data === 'string' ? data : (data && data.message) || 'Odds API request failed.'
+      };
+    }
+
+    return { ok: true, status: 200, data };
+  } catch (err) {
+    return { ok: false, status: 500, error: err.message };
+  }
+};
+
+app.get('/backend/sportsbook/sports', async (req, res) => {
+  const result = await callOddsApi('sports');
+  if (!result.ok) return res.status(result.status).send({ error: result.error });
+
+  return res.send(result.data);
+});
+
+app.get('/backend/sportsbook/events', async (req, res) => {
+  const sport = req.query.sport || 'football';
+  const limit = req.query.limit || '20';
+  const isLive = req.query.live || 'false';
+
+  const result = await callOddsApi('events', { sport, limit, live: isLive });
+  if (!result.ok) return res.status(result.status).send({ error: result.error });
+
+  return res.send(result.data);
+});
+
+app.get('/backend/sportsbook/odds', async (req, res) => {
+  const eventId = req.query.eventId;
+  const bookmakers = req.query.bookmakers || '';
+
+  if (!eventId) return res.status(400).send({ error: 'eventId is required.' });
+
+  const result = await callOddsApi('odds', { eventId, bookmakers });
+  if (!result.ok) return res.status(result.status).send({ error: result.error });
+
+  return res.send(result.data);
 });
 
 app.post('/backend/getDemoGame/:game', async (req, res) => {
-  const data = await requestToAPI(`/createSession?game=${req.params.game}&player=demo&currency=USD&operator_key=${SSVALUES[STAGE].auth_token}&mode=real`);
+  const rawGameId = String(req.params.game || '');
+  const fallbackUrl = `/backend/local-slot-demo?game=${encodeURIComponent(rawGameId)}`;
 
-  let session = data.message.session_url;
-  let entry = session.split("=")[2].split("&")[0];
-  let token =  data.message.data.token_internal;
-  let user = data.message.data.player_id;
+  const ref = parseSlotGameRef(rawGameId);
 
-  let iframe = `https://games-api.cryptospin.win/g?token=${token}&entry=${entry}&player_id=${user}`;
-  
-  let launch = { launch_options: { strategy : "iframe", game_url : iframe } };
-  res.send(launch);
+  // Provider: local (always available)
+  if (ref.provider === 'local') {
+    const game = ref.id ? `local:${ref.id}` : rawGameId;
+    return res.send({ launch_options: { strategy: 'iframe', game_url: `/backend/local-slot-demo?game=${encodeURIComponent(game)}` } });
+  }
+
+  // Provider: iDev.Games embeds (no token)
+  if (ref.provider === 'idev') {
+    if (!ref.id || !/^[a-z0-9\-]+$/i.test(String(ref.id))) {
+      return res.send({
+        warning: 'Invalid iDev game id. Using local demo.',
+        launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+      });
+    }
+
+    const iframe = `https://idev.games/embed/${encodeURIComponent(String(ref.id))}`;
+    return res.send({ launch_options: { strategy: 'iframe', game_url: iframe } });
+  }
+
+  // Provider: curated GitHub demos (allowlist)
+  if (ref.provider === 'github') {
+    const url = GITHUB_SLOT_URLS[String(ref.id || '').trim()] || '';
+    if (!url) {
+      return res.send({
+        warning: 'Unknown GitHub demo id. Using local demo.',
+        launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+      });
+    }
+
+    return res.send({ launch_options: { strategy: 'iframe', game_url: url } });
+  }
+
+  // Provider 1: SlotsLaunch direct iframe (no server-side session call required)
+  if (ref.provider === 'slotslaunch') {
+    const slToken = getSlotsLaunchToken();
+
+    if (!slToken) {
+      return res.send({
+        warning: 'SlotsLaunch token missing. Set SLOTSLAUNCH_TOKEN (env) or config_site.slots.slotslaunch.token. Using local demo.',
+        launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+      });
+    }
+
+    if (!ref.id || !/^\d+$/.test(String(ref.id))) {
+      return res.send({
+        warning: 'SlotsLaunch game id invalid. Using local demo.',
+        launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+      });
+    }
+
+    const iframe = `https://slotslaunch.com/iframe/${encodeURIComponent(String(ref.id))}?token=${encodeURIComponent(slToken)}`;
+    return res.send({ launch_options: { strategy: 'iframe', game_url: iframe } });
+  }
+
+  // Provider 2: CryptoSpin (legacy)
+  if (ref.provider !== 'cryptospin') {
+    return res.send({
+      warning: `Unknown provider "${ref.provider}". Using local demo.`,
+      launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+    });
+  }
+
+  const gameId = String(ref.id || rawGameId);
+
+  try {
+    const data = await requestToAPI(`/createSession?game=${encodeURIComponent(gameId)}&player=demo&currency=USD&operator_key=${SSVALUES[STAGE].auth_token}&mode=real`);
+
+    const sessionUrl = data && data.message && data.message.session_url;
+    const token = data && data.message && data.message.data && data.message.data.token_internal;
+    const user = data && data.message && data.message.data && data.message.data.player_id;
+
+    if (!sessionUrl || !token || !user) {
+      return res.send({
+        warning: 'Provider session response missing fields; using local demo.',
+        launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+      });
+    }
+
+    const parts = String(sessionUrl).split('=');
+    const entry = parts.length >= 3 ? parts[2].split('&')[0] : '';
+    if (!entry) {
+      return res.send({
+        warning: 'Provider session_url format unexpected; using local demo.',
+        launch_options: { strategy: 'iframe', game_url: fallbackUrl }
+      });
+    }
+
+    const iframe = `https://games-api.cryptospin.win/g?token=${token}&entry=${entry}&player_id=${user}`;
+    return res.send({ launch_options: { strategy: 'iframe', game_url: iframe } });
+  } catch (err) {
+    logger.error('[getDemoGame] Provider unreachable, using local demo');
+    logger.error(err && err.stack ? err.stack : err);
+
+    return res.send({
+      warning: (err && err.message) ? err.message : 'Provider unreachable.',
+      launch_options: { strategy: 'iframe', game_url: `${fallbackUrl}&reason=${encodeURIComponent((err && err.message) ? err.message : 'unreachable')}` }
+    });
+  }
+});
+
+app.get('/backend/local-slot-demo', (req, res) => {
+  const game = String(req.query.game || '');
+  const reason = String(req.query.reason || '');
+  const themeKey = (game.includes(':') ? game.split(':')[1] : game).toLowerCase();
+
+  const THEMES = {
+    classic: {
+      title: 'Local Slot Demo',
+      symbols: ['7', 'BAR', 'CHERRY', 'LEMON', 'STAR', 'BELL', 'DIAMOND'],
+      accent: '#00c853'
+    },
+    fruits: {
+      title: 'Local Slot Demo (Fruits)',
+      symbols: ['7', 'CHERRY', 'LEMON', 'GRAPE', 'CLOVER', 'BELL', 'DIAMOND'],
+      accent: '#ff5252'
+    }
+  };
+
+  const theme = THEMES[themeKey] || THEMES.classic;
+
+  const escapeHtml = (s) =>
+    String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(theme.title)}</title>
+  <style>
+    html, body { height: 100%; margin: 0; background:#000; color:#fff; font-family: Arial, sans-serif; }
+    .wrap { height:100%; display:flex; align-items:center; justify-content:center; padding:18px; box-sizing:border-box; }
+    .card { width: min(720px, 100%); border:1px solid rgba(255,255,255,0.12); border-radius:8px; overflow:hidden; background:#0b0b0b; }
+    .top { padding:12px 14px; border-bottom:1px solid rgba(255,255,255,0.12); display:flex; justify-content:space-between; gap:10px; }
+    .top .t { font-weight:700; color: ${escapeHtml(theme.accent)}; }
+    .top .s { opacity:0.8; font-size:12px; }
+    .body { padding:16px 14px; }
+    .reels { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin:14px 0; }
+    .reel { height:90px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:34px; background:#000; }
+    .btn { height:38px; padding:0 14px; border-radius:6px; border:1px solid rgba(255,255,255,0.18); background:#111; color:#fff; cursor:pointer; font-weight:600; }
+    .row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .note { opacity:0.75; font-size:12px; line-height:1.35; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <div>
+          <div class="t">${escapeHtml(theme.title)}</div>
+          <div class="s">Game: ${escapeHtml(game || 'unknown')}</div>
+        </div>
+        <div class="s">${escapeHtml(reason ? ('Provider error: ' + reason) : 'Provider unreachable from this machine.')}</div>
+      </div>
+      <div class="body">
+        <div class="row">
+          <button class="btn" id="spin">SPIN</button>
+          <div class="note">
+            This is an offline demo used when the external slot provider cannot be reached (DNS / HTTPS blocked).
+          </div>
+        </div>
+        <div class="reels">
+          <div class="reel" id="r1">7</div>
+          <div class="reel" id="r2">7</div>
+          <div class="reel" id="r3">7</div>
+        </div>
+        <div class="note" id="msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const symbols = ${JSON.stringify(theme.symbols)};
+    const pick = () => symbols[Math.floor(Math.random() * symbols.length)];
+    const set = (id, v) => document.getElementById(id).textContent = v;
+
+    document.getElementById('spin').addEventListener('click', () => {
+      const a = pick(), b = pick(), c = pick();
+      set('r1', a); set('r2', b); set('r3', c);
+      const win = (a === b && b === c);
+      document.getElementById('msg').textContent = win ? 'Win!' : 'Try again.';
+    });
+
+    function escapeHtml(s){
+      return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    }
+  </script>
+</body>
+</html>
+  `);
 });
 
 app.get('/crypto/withdraws/bf7e4739eb63364c2ddc2f94090d3bbfc4a1cc791def73c0cd6dc07adf7810ec', (req, res) => {
@@ -846,14 +1322,39 @@ const requestToAPI = async (url, body = {}, ip) => {
   saveLog(JSON.stringify(body, null, 2));
   console.log("------------------------------------------------------");
   console.log(SSVALUES[STAGE].url+"/api"+url);
-  let cres = await fetch(`${SSVALUES[STAGE].url}/api${url}`, {method: 'GET', headers: {'Content-Type': 'application/json'}});
-  let data = await cres.text();
+  const fullUrl = `${SSVALUES[STAGE].url}/api${url}`;
+  const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || '';
 
+  const axiosConfig = {
+    method: 'GET',
+    url: fullUrl,
+    timeout: 15000,
+    headers: { 'Content-Type': 'application/json' }
+  };
+
+  if (proxyUrl) {
+    try {
+      const u = new URL(proxyUrl);
+      axiosConfig.proxy = {
+        protocol: u.protocol.replace(':', ''),
+        host: u.hostname,
+        port: u.port ? parseInt(u.port, 10) : 8080,
+        auth: u.username ? { username: decodeURIComponent(u.username), password: decodeURIComponent(u.password || '') } : undefined
+      };
+    } catch (e) {
+      // If proxy URL is malformed, fall back to direct (and fail with a clear message below).
+      axiosConfig.proxy = false;
+    }
+  }
+
+  let data;
   try {
-    data = JSON.parse(data);
-  } catch(e) {
-    logger.error(e.message);
-    logger.info(data);
+    const resp = await axios(axiosConfig);
+    data = resp.data;
+  } catch (err) {
+    const msg = (err && err.message) ? err.message : String(err);
+    const hint = proxyUrl ? '' : ' (hint: set HTTPS_PROXY/HTTP_PROXY if you are behind a corporate proxy)';
+    throw new Error(`Failed to reach slot provider (${SSVALUES[STAGE].url}): ${msg}${hint}`);
   }
 
   saveLog('Received data from backend');

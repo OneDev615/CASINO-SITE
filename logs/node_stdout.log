@@ -1,0 +1,76 @@
+[32m[2026-04-25T00:53:22.115] [INFO] default - [39mupdating leaderboard
+Bets loaded to homepage array: []
+[36m[2026-04-25T00:53:22.222] [DEBUG] default - [39m[ROULETTE] New Game. Hash: 88417c722f6db7a74393c892c3a73d539496c81445aaa36d7eb820f9e9d8ccc5, Secret: jHaqTlDCV3gkbNtY, Roll: 4
+[36m[2026-04-25T00:53:22.223] [DEBUG] default - [39m[ROULETTE] Starting
+[91m[2026-04-25T00:53:22.230] [ERROR] default - [39mError: Unknown column 'game_id' in 'where clause'
+    at Packet.asError (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packets\packet.js:788:17)
+    at Query.execute (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\commands\command.js:29:26)
+    at PoolConnection.handlePacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:552:34)
+    at PacketParser.onPacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:102:12)
+    at PacketParser.executeStart (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packet_parser.js:75:16)
+    at Socket.<anonymous> (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:109:25)
+    at Socket.emit (node:events:509:28)
+    at addChunk (node:internal/streams/readable:563:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
+    at Readable.push (node:internal/streams/readable:394:5) {
+  code: 'ER_BAD_FIELD_ERROR',
+  errno: 1054,
+  sqlState: '42S22',
+  sqlMessage: "Unknown column 'game_id' in 'where clause'",
+  sql: 'SELECT * FROM `roulette_bets` WHERE `game_id` = 2'
+}
+[91m[2026-04-25T00:53:22.232] [ERROR] default - [39mError: Unknown column 'game_id' in 'where clause'
+    at Packet.asError (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packets\packet.js:788:17)
+    at Query.execute (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\commands\command.js:29:26)
+    at PoolConnection.handlePacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:552:34)
+    at PacketParser.onPacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:102:12)
+    at PacketParser.executeStart (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packet_parser.js:75:16)
+    at Socket.<anonymous> (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:109:25)
+    at Socket.emit (node:events:509:28)
+    at addChunk (node:internal/streams/readable:563:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
+    at Readable.push (node:internal/streams/readable:394:5) {
+  code: 'ER_BAD_FIELD_ERROR',
+  errno: 1054,
+  sqlState: '42S22',
+  sqlMessage: "Unknown column 'game_id' in 'where clause'",
+  sql: 'SELECT * FROM `crash_bets` WHERE `game_id` = 4'
+}
+[91m[2026-04-25T00:53:22.233] [ERROR] default - [39mError: Unknown column 'gameid' in 'where clause'
+    at Packet.asError (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packets\packet.js:788:17)
+    at Query.execute (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\commands\command.js:29:26)
+    at PoolConnection.handlePacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:552:34)
+    at PacketParser.onPacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:102:12)
+    at PacketParser.executeStart (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packet_parser.js:75:16)
+    at Socket.<anonymous> (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:109:25)
+    at Socket.emit (node:events:509:28)
+    at addChunk (node:internal/streams/readable:563:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
+    at Readable.push (node:internal/streams/readable:394:5) {
+  code: 'ER_BAD_FIELD_ERROR',
+  errno: 1054,
+  sqlState: '42S22',
+  sqlMessage: "Unknown column 'gameid' in 'where clause'",
+  sql: 'SELECT * FROM `jackpot_bets` WHERE `gameid` = 1'
+}
+[91m[2026-04-25T00:53:22.235] [ERROR] default - [39mError: Unknown column 'amount' in 'field list'
+    at Packet.asError (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packets\packet.js:788:17)
+    at Query.execute (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\commands\command.js:29:26)
+    at PoolConnection.handlePacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:552:34)
+    at PacketParser.onPacket (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:102:12)
+    at PacketParser.executeStart (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\packet_parser.js:75:16)
+    at Socket.<anonymous> (C:\Users\benbrwa1\Documents\KAZ2\CASINO-SITE\server\node_modules\mysql2\lib\base\connection.js:109:25)
+    at Socket.emit (node:events:509:28)
+    at addChunk (node:internal/streams/readable:563:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:514:3)
+    at Readable.push (node:internal/streams/readable:394:5) {
+  code: 'ER_BAD_FIELD_ERROR',
+  errno: 1054,
+  sqlState: '42S22',
+  sqlMessage: "Unknown column 'amount' in 'field list'",
+  sql: 'INSERT INTO `rain_history` SET `amount` = 0.1, `time_roll` = 1777072915, `time_create` = 1777071202'
+}
+[36m[2026-04-25T00:53:22.236] [DEBUG] default - [39mWhriting error completed!
+[36m[2026-04-25T00:53:22.237] [DEBUG] default - [39mWhriting error completed!
+[36m[2026-04-25T00:53:22.237] [DEBUG] default - [39mWhriting error completed!
+[36m[2026-04-25T00:53:22.237] [DEBUG] default - [39mWhriting error completed!

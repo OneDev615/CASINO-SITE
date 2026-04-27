@@ -78,13 +78,17 @@ switch ($page) {
 		return;
 
 	case 'admin':
-		// todo: only admin have access here
+		// Only Admin (rank=1) and Owner (rank=100) can access the admin panel.
+		if(!$user || !isset($user['rank']) || !in_array(intval($user['rank']), array(1, 100))) {
+			header('Location: '.$site['root']);
+			exit();
+		}
 		$week_start = strtotime(date("Y-m-d", strtotime('monday this week')));   
 
 		// users
-		$sql_total_users = $db->query('SELECT COUNT(id) FROM `users` WHERE time_create >= '.$week_start);
+		$sql_total_users = $db->query('SELECT COUNT(`userid`) AS `count` FROM `users` WHERE time_create >= '.$week_start);
 		$new_users = $sql_total_users->fetch(PDO::FETCH_ASSOC);
-		$new_users = $new_users['COUNT(id)'];
+		$new_users = isset($new_users['count']) ? intval($new_users['count']) : 0;
 		
 		// deposits
 		$sql_deposits = $db->query('SELECT SUM(amount) AS `total`, COUNT(amount) AS `count` FROM `users_trades` WHERE `type` = '.$db->quote("deposit"));

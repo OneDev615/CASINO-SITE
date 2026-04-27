@@ -20,10 +20,15 @@ if(sizeof($paths) == 0 || empty($paths[0])){
 }
 
 $page = $paths[0];
+$subpage = $paths[1] ?? '';
 
 if (isset($_COOKIE['session'])) {
 	$user = $User->FindUserByCookie($_COOKIE['session']);
 }
+if (!$user || !is_array($user)) $user = array();
+
+$rankValue = isset($user['rank']) ? strval($user['rank']) : '0';
+$rankName = isset($ranks_name[$rankValue]) ? $ranks_name[$rankValue] : 'Member';
 
 $array_page = array('user' => $user, 'site' => $site, 'profile' => $profile, 'rewards' => $rewards, 'affiliates' => $affiliates, 'paths' => $paths);
 
@@ -31,25 +36,25 @@ $DataBase->Query('SELECT * FROM `bannedip` WHERE `ip` = :ip');
 $DataBase->Bind(":ip", $Other->getUserIp());
 $DataBase->Execute();
 
-if ($DataBase->RowCount() > 0 && !in_array($ranks_name[$user['rank']], $banip_excluded)) {
+if ($DataBase->RowCount() > 0 && !in_array($rankName, $banip_excluded)) {
     $page_request = getTemplate('Your IP is banned.', 'empty');
     echo $page_request;
     exit();
 }
 
-if ($maintenance == 1 && !in_array($ranks_name[$user['rank']], $maintenance_excluded) && !($page == 'auth' && in_array($paths[1], array('login', 'logout', 'register', 'steam', 'google', 'facebook', 'logout')))) {
+if ($maintenance == 1 && !in_array($rankName, $maintenance_excluded) && !($page == 'auth' && in_array($subpage, array('login', 'logout', 'register', 'steam', 'google', 'facebook', 'logout')))) {
     $page_request = getTemplate($names_pages['maintenance'], 'maintenance', array('user' => $user, 'site' => $site, 'profile' => $profile, 'paths' => $paths, 'maintenance_message' => $maintenance_message)); //MAINTENANCE
     echo $page_request;
     exit();
 }
 
-if(!isset($user)) {
+if(isset($user['userid'])) {
 	$DataBase->Query('SELECT users_restrictions.reason, users_restrictions.expire, users.name FROM `users_restrictions` INNER JOIN `users` ON users_restrictions.byuserid = users.userid WHERE users_restrictions.restriction = "site" AND users_restrictions.removed = 0 AND (users_restrictions.expire = -1 OR users_restrictions.expire > :time) AND users_restrictions.userid = :uid');
 	$DataBase->Bind(":time", time());
 	$DataBase->Bind(":uid", $user['userid']);
 	$DataBase->Execute();
 
-	if ($DataBase->RowCount() > 0 && !in_array($ranks_name[$user['rank']], $ban_excluded) && $page != 'support' && $page != 'tos') {
+	if ($DataBase->RowCount() > 0 && !in_array($rankName, $ban_excluded) && $page != 'support' && $page != 'tos') {
     		$page_request = getTemplatePage($names_pages['banned'], $page, 'banned', $array_page, array('ban' => $DataBase->Single())); //BANNED
     		echo $page_request;
     		exit();
@@ -104,8 +109,8 @@ switch ($page) {
 		return;
 
 	case 'admin':
-			$rankk = $user['rank'];
-			if ($rankk !== "1" && $rankk !== "100") {
+			$rankk = (isset($user['rank']) ? intval($user['rank']) : 0);
+			if (!in_array($rankk, array(1, 100))) {
 				header('location: /');
 				return;
 			}
@@ -113,10 +118,11 @@ switch ($page) {
 			$week_start = strtotime(date("Y-m-d", strtotime('monday this week')));
 		
 			// users
-			$DataBase->Query('SELECT COUNT(id) FROM `users` WHERE time_create >= :weekstart');
+			$DataBase->Query('SELECT COUNT(`userid`) AS `count` FROM `users` WHERE time_create >= :weekstart');
 			$DataBase->Bind(":weekstart", $week_start);
 			$DataBase->Execute();
 			$new_users = $DataBase->Single();
+			$new_users = isset($new_users['count']) ? intval($new_users['count']) : 0;
 		
 			// deposits
 			$DataBase->Query('SELECT SUM(amount) AS `total`, COUNT(amount) AS `count` FROM `users_trades` WHERE `type` = :deposit');
@@ -200,6 +206,19 @@ switch ($page) {
 			echo $page_request;
 			return;
 	case 'slots':
+		if(isset($site['features']) && isset($site['features']['slots_enabled']) && !$site['features']['slots_enabled']) {
+			header('location: ' . $root . 'home');
+			return;
+		}
+		$page_request = getTemplatePage($names_pages[$page], $page, $page, $array_page);
+		echo $page_request;
+		return;
+
+	case 'sportsbook':
+		if(isset($site['features']) && isset($site['features']['sportsbook_enabled']) && !$site['features']['sportsbook_enabled']) {
+			header('location: ' . $root . 'home');
+			return;
+		}
 		$page_request = getTemplatePage($names_pages[$page], $page, $page, $array_page);
 		echo $page_request;
 		return;
@@ -500,6 +519,9 @@ switch ($page) {
 
 			case 'deposit':
 					if(!$user) return header('location: ./');
+					if(isset($site['features']) && isset($site['features']['deposits_enabled']) && !$site['features']['deposits_enabled']) {
+						return header('location: '.$root.'home');
+					}
 
 					$location = $page;
 				
@@ -594,6 +616,9 @@ switch ($page) {
 					return;
 			case 'withdraw':
 					if(!$user) return header('location: ./');
+					if(isset($site['features']) && isset($site['features']['withdraws_enabled']) && !$site['features']['withdraws_enabled']) {
+						return header('location: '.$root.'home');
+					}
 
 					$location = $page;
 				
@@ -934,26 +959,49 @@ switch ($page) {
 	case 'auth':
 		switch($paths[1]) {
 			case 'login':
+				if (ob_get_length()) { @ob_clean(); }
+				header('Content-Type: application/json');
 				if($user) exit(json_encode(array('success' => false, 'error' => 'User logged in')));
 			
-				$username = $_POST['username'];
-				$password = $_POST['password'];
+				$username = $_POST['username'] ?? '';
+				$password = $_POST['password'] ?? '';
+				if($username === '' || $password === '') exit(json_encode(array('success' => false, 'error' => 'Missing credentials')));
 				
 				$User->auth_authByLogin(array( 'username' => $username, 'password' => $password ), function($err1, $session = array()){
 					if($err1) exit(json_encode(array('success' => false, 'error' => $err1)));
 						
 					setcookie('session', $session['session'], $session['expire'], $GLOBALS['root']);
-					exit(json_encode(array('success' => true, 'refresh' => true, 'message' => array('have' => false))));
+
+					$returnPath = trim(strval($_GET['return'] ?? ''));
+					$returnPath = trim($returnPath, '/');
+					if($returnPath === '') $returnPath = 'home';
+					if(!preg_match('/^[a-zA-Z0-9_\\-\\/]+$/', $returnPath)) $returnPath = 'home';
+
+					$loggedUser = $GLOBALS['User']->FindUserByCookie($session['session']);
+					$isAdmin = ($loggedUser && isset($loggedUser['rank']) && in_array(intval($loggedUser['rank']), array(1, 100), true));
+					if($isAdmin) {
+						$returnPath = 'admin';
+					}
+
+					exit(json_encode(array(
+						'success' => true,
+						'refresh' => true,
+						'redirect' => $GLOBALS['root'].$returnPath,
+						'message' => array('have' => false)
+					)));
 				});
 				
 				break;
 				
 			case 'register':
+				if (ob_get_length()) { @ob_clean(); }
+				header('Content-Type: application/json');
 				if($user) exit(json_encode(array('success' => false, 'error' => 'User logged in')));
 			
-				$email = $_POST['email'];
-				$username = $_POST['username'];
-				$password = $_POST['password'];
+				$email = $_POST['email'] ?? '';
+				$username = $_POST['username'] ?? '';
+				$password = $_POST['password'] ?? '';
+				if($email === '' || $username === '' || $password === '') exit(json_encode(array('success' => false, 'error' => 'Missing fields')));
 				
 				$User->auth_authByRegister(array( 'email' => $email, 'username' => $username, 'password' => $password ), function($err1, $session = array()){
 					if($err1) exit(json_encode(array('success' => false, 'error' => $err1)));

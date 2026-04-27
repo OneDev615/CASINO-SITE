@@ -13,6 +13,7 @@ const axios = require('axios');
 
 var express = require('express');
 var app = express(); // slots server
+const ALL_GAMES_DISABLED = !!(config && config.config_site && config.config_site.disable_all_games);
 
 app.use(express.json());
 app.use(cors());
@@ -32,6 +33,51 @@ if(config.is_prod) {
 
 
 server.listen(config.config_site.server_port, '0.0.0.0');
+
+if (ALL_GAMES_DISABLED) {
+	logger && logger.warn ? logger.warn('[SERVER] All games are disabled (config_site.disable_all_games=true).') : null;
+	// Stubs to keep non-game/admin/socket flows alive without loading game engines.
+	globalThis.rouletteGame_lastGames = [];
+	globalThis.rouletteGame_last100Games = [];
+	globalThis.rouletteGame_lastRoll = { roll: null, progress: null, color: null, id: null };
+	globalThis.rouletteGame_totalBets = [];
+	globalThis.rouletteGame = { status: 'disabled', hash: null };
+
+	globalThis.crashGame_lastGames = [];
+	globalThis.crashGame_totalBets = [];
+	globalThis.crashGame_userBets = {};
+	globalThis.crashGame_settings = { point: 0, progress_time: 0, start_time: 0, end_time: 0 };
+	globalThis.crashGame = { status: 'disabled', hash: null, roll: 0 };
+
+	globalThis.jackpotGame = { hash: null };
+	globalThis.jackpotGame_totalBets = [];
+	globalThis.jackpotGame_totalAmounts = 0;
+	globalThis.jackpotGame_lastGames = [];
+	globalThis.jackpotGame_countBets = {};
+	globalThis.jackpotGame_amountBets = {};
+
+	globalThis.coinflipGame_games = {};
+	globalThis.coinflipGame_getWinner = function(){ return null; };
+
+	globalThis.diceGame_lastGames = [];
+	globalThis.plinkoGame_lastGames = [];
+
+	globalThis.minesweeperGame_lastGames = [];
+	globalThis.minesweeperGame_countBets = {};
+	globalThis.minesweeperGame_userBets = {};
+	globalThis.minesweeperGame_generateAmount = function(){ return []; };
+
+	globalThis.towerGame_lastGames = [];
+	globalThis.towerGame_countBets = {};
+	globalThis.towerGame_userBets = {};
+	globalThis.towerGame_generateAmounts = function(){ return []; };
+
+	globalThis.dRoulette = function(){};
+	globalThis.dCrash = function(){};
+	globalThis.dJackpot = function(){};
+	globalThis.dRain = function(){};
+	globalThis.bonusBattlesFirstJoin = function(){};
+}
 
 
 
@@ -214,7 +260,7 @@ io.on('connection', function(socket) {
 				user = {
 					userid: socket.client.request.headers['x-forwarded-for'] || socket.request.connection.remoteAddress,
 					name: 'Guest',
-					avatar: 'http://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg',
+					avatar: 'http://casino-site.test:8080/template/img/avatar1.png',
 					balance: 0,
 					rank: 0,
 					xp: 0,
@@ -243,7 +289,7 @@ io.on('connection', function(socket) {
 				user = {
 					userid: row[0].userid,
 					name: (row[0]['anonymous'] == 1) ? '[anonymous]' : row[0].name,
-					avatar: (row[0]['anonymous'] == 1) ? 'http://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg' : row[0].avatar,
+					avatar: (row[0]['anonymous'] == 1) ? 'http://casino-site.test:8080/template/img/avatar1.png' : row[0].avatar,
 					balance: roundedToFixed(row[0].balance, 2),
 					rank: row[0].rank,
 					xp: row[0].xp,
@@ -441,8 +487,8 @@ io.on('connection', function(socket) {
 					},
 					commands: user_commands,
 					listignore: user_ignorelist,
-					alerts: (new Date().getDay() == 0 || new Date().getDay() == 6) ? config.config_chat.alerts.concat(config.config_chat.message_double_xp) : config.config_chat.alerts,
-					notifies: (new Date().getDay() == 0 || new Date().getDay() == 6) ? config.config_chat.notifies.concat(config.config_chat.message_double_xp) : config.config_chat.notifies
+					alerts: config.config_chat.alerts,
+					notifies: config.config_chat.notifies
 				}, offers: {
 					history: [],
 					amounts: [],
@@ -477,13 +523,14 @@ io.on('connection', function(socket) {
 				}
 			});
 			
-			dRoulette(user, socket);
-			dCrash(user, socket);
-			dJackpot(user, socket);
+			if (!ALL_GAMES_DISABLED) {
+				dRoulette(user, socket);
+				dCrash(user, socket);
+				dJackpot(user, socket);
+			}
 			dBetting(socket);
-			bonusBattlesFirstJoin(socket, join_data.BONUS_GAME_ID);
-
-			dRain(user, socket);
+			if (!ALL_GAMES_DISABLED) bonusBattlesFirstJoin(socket, join_data.BONUS_GAME_ID);
+			if (!ALL_GAMES_DISABLED) dRain(user, socket);
 			
 			rewards_dailyTime(user, socket);
 
@@ -564,7 +611,7 @@ io.on('connection', function(socket) {
 						userid: row2[0].userid,
 						username: row2[0].username,
 						name: (row2[0]['anonymous'] == 1) ? '[anonymous]' : row2[0].name,
-						avatar: (row2[0]['anonymous'] == 1) ? 'http://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg' : row2[0].avatar,
+						avatar: (row2[0]['anonymous'] == 1) ? 'http://casino-site.test:8080/template/img/avatar1.png' : row2[0].avatar,
 						balance: roundedToFixed(row2[0].balance, 2),
 						rank: row2[0].rank,
 						xp: row2[0].xp,
@@ -835,6 +882,8 @@ function userRequest_request(user, socket, request, site, logged){
 }
 
 function dRain(user, socket){
+	if (ALL_GAMES_DISABLED) return;
+
 	socket.emit('message', {
 		type: 'rain',
 		command: 'ended'
@@ -863,6 +912,8 @@ function dRain(user, socket){
 }
 
 function dJackpot(user, socket){
+	if (ALL_GAMES_DISABLED) return;
+
 	if(jackpotGame.status == 'rolling'){
 		socket.emit('message', {
 			type: 'jackpot',
@@ -899,6 +950,8 @@ function dJackpot(user, socket){
 }
 
 function dRoulette(user, socket){
+	if (ALL_GAMES_DISABLED) return;
+
 	if(rouletteGame.status == 'rolling' || rouletteGame.status == 'rolled'){
 		socket.emit('message', {
 			type: 'roulette',
@@ -931,6 +984,8 @@ function dRoulette(user, socket){
 }
 
 function dCrash(user, socket){
+	if (ALL_GAMES_DISABLED) return;
+
 	if(crashGame.status == 'started'){
 		socket.emit('message', {
 			type: 'crash',
@@ -988,25 +1043,29 @@ function dCrash(user, socket){
 }
 /* -------------- END CONNECT TO SOCKET -------------- */
 
-eval(fs.readFileSync('./scripts/games/roulette.js')+''); //LOAD ROULETTE SCRIPT
-eval(fs.readFileSync('./scripts/games/crash.js')+''); //LOAD CRASH SCRIPT
-eval(fs.readFileSync('./scripts/games/jackpot.js')+''); //LOAD JACKPOT SCRIPT
-eval(fs.readFileSync('./scripts/games/coinflip.js')+''); //LOAD COINFLIP SCRIPT
-eval(fs.readFileSync('./scripts/games/dice.js')+''); //LOAD DICE SCRIPT
-//eval(fs.readFileSync('./scripts/games/unbox.js')+''); //LOAD UNBOX SCRIPT
-eval(fs.readFileSync('./scripts/games/minesweeper.js')+''); //LOAD MINESWEEPER SCRIPT
-eval(fs.readFileSync('./scripts/games/tower.js')+''); //LOAD TOWER SCRIPT
-eval(fs.readFileSync('./scripts/games/plinko.js')+''); //LOAD PLINKO SCRIPT
-//eval(fs.readFileSync('./scripts/games/esports.js')+''); //LOAD ESPORTS SCRIPT
-// eval(fs.readFileSync('./scripts/games/bonus_battles.js')+'');
-eval(fs.readFileSync('./scripts/games/slots.js')+''); //LOAD SLOTS SCRIPT VERY IMPORTANT
+if (!ALL_GAMES_DISABLED) {
+	eval(fs.readFileSync('./scripts/games/roulette.js')+''); //LOAD ROULETTE SCRIPT
+	eval(fs.readFileSync('./scripts/games/crash.js')+''); //LOAD CRASH SCRIPT
+	eval(fs.readFileSync('./scripts/games/jackpot.js')+''); //LOAD JACKPOT SCRIPT
+	eval(fs.readFileSync('./scripts/games/coinflip.js')+''); //LOAD COINFLIP SCRIPT
+	eval(fs.readFileSync('./scripts/games/dice.js')+''); //LOAD DICE SCRIPT
+	//eval(fs.readFileSync('./scripts/games/unbox.js')+''); //LOAD UNBOX SCRIPT
+	eval(fs.readFileSync('./scripts/games/minesweeper.js')+''); //LOAD MINESWEEPER SCRIPT
+	eval(fs.readFileSync('./scripts/games/tower.js')+''); //LOAD TOWER SCRIPT
+	eval(fs.readFileSync('./scripts/games/plinko.js')+''); //LOAD PLINKO SCRIPT
+	//eval(fs.readFileSync('./scripts/games/esports.js')+''); //LOAD ESPORTS SCRIPT
+	// eval(fs.readFileSync('./scripts/games/bonus_battles.js')+'');
+	eval(fs.readFileSync('./scripts/games/slots.js')+''); //LOAD SLOTS SCRIPT VERY IMPORTANT
+}
 
 eval(fs.readFileSync('./scripts/rewards.js')+''); //LOAD REWARDS SCRIPT
 eval(fs.readFileSync('./scripts/affiliates.js')+''); //LOAD AFFILIATES SCRIPT
 
 eval(fs.readFileSync('./scripts/other.js')+''); //LOAD OTHER SCRIPT
 
-eval(fs.readFileSync('./scripts/rain.js')+''); //LOAD RAIN SCRIPT
+if (!ALL_GAMES_DISABLED) {
+	eval(fs.readFileSync('./scripts/rain.js')+''); //LOAD RAIN SCRIPT
+}
 
 eval(fs.readFileSync('./scripts/chat.js')+''); //LOAD CHAT SCRIPT
 

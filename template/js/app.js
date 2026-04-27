@@ -530,10 +530,7 @@ function connect_socket() {
 		});
 		SOCKET.on('connect_error', function(msg) {
 			if(disconnected) return;
-			toastr['warning']('Reconnecting!', '', {
-				timeOut: 0,
-				extendedTimeOut: 0
-			});
+			
 			disconnected = true;
 		});
 
@@ -1779,6 +1776,22 @@ function onMessageSocket(m) {
 $(document).ready(function() {
 	$('.form_auth').on('submit', function(e) {
 		e.preventDefault();
+
+		const parseResponseAsJson = (raw) => {
+			if (typeof raw !== 'string') return raw;
+			try {
+				return JSON.parse(raw);
+			} catch (e1) {
+				const start = raw.indexOf('{');
+				const end = raw.lastIndexOf('}');
+				if (start !== -1 && end > start) {
+					try {
+						return JSON.parse(raw.slice(start, end + 1));
+					} catch (e2) {}
+				}
+				throw e1;
+			}
+		};
 		
 		$.ajax({
 			url: $(this).attr('action'),
@@ -1786,10 +1799,14 @@ $(document).ready(function() {
 			data: $(this).serialize(),
 			success: function(data){
 				try {
-					data = JSON.parse(data);
+					data = parseResponseAsJson(data);
 					
 					if(data.success) {
-						if(data.refresh) location.reload(true);
+						if(data.redirect) {
+							location.href = data.redirect;
+						} else if(data.refresh) {
+							location.reload(true);
+						}
 						else if(data.message.have) notify('success', data.message.message);
 					} else {
 						notify('error', data.error);
@@ -1798,7 +1815,20 @@ $(document).ready(function() {
 					notify('error', err.message);
 				}
 			},
-			error: function(err){
+			error: function(xhr){
+				try {
+					const raw = (xhr && xhr.responseText) ? xhr.responseText : '';
+					const data = parseResponseAsJson(raw);
+					if (data && data.success) {
+						if (data.redirect) location.href = data.redirect;
+						else location.reload(true);
+						return;
+					}
+					if (data && data.error) {
+						notify('error', data.error);
+						return;
+					}
+				} catch(e) {}
 				notify('error', 'Error 500');
 			}
 		});
@@ -2015,6 +2045,9 @@ $(window).click(function() {
   //Hide the menus if visible
   $('.chat-message').attr('data-activebox', 'false');
   $('#user_drp').attr('data-active', 'false');
+  $('#user_drp_mobile').attr('data-active', 'false');
+  $('#wallet_popover').attr('data-active', 'false');
+  $('#wallet_popover_mobile').attr('data-active', 'false');
   $('.slot-select').attr('data-active', 'false');
 });
 

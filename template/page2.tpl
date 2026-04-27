@@ -36,6 +36,17 @@
 		<link href="<?php echo $site['root'];?>template/css/style.css?v=<?php echo time();?>" rel="stylesheet">
 		<link href="<?php echo $site['root'];?>template/css/others.css?v=<?php echo time();?>" rel="stylesheet">
 		<link href="<?php echo $site['root'];?>template/css/bouncer.css" rel="stylesheet">
+		<?php if(isset($site['theme']) && is_array($site['theme'])) { ?>
+		<style>
+			:root {
+				--site-color-main: <?php echo htmlspecialchars($site['theme']['main'] ?? '#3BC117', ENT_QUOTES); ?>;
+				--site-color-bg-body: <?php echo htmlspecialchars($site['theme']['bg_body'] ?? '#17181a', ENT_QUOTES); ?>;
+				--site-color-bg-dark: <?php echo htmlspecialchars($site['theme']['bg_dark'] ?? '#1c1e22', ENT_QUOTES); ?>;
+				--site-color-bg-light: <?php echo htmlspecialchars($site['theme']['bg_light'] ?? '#24262b', ENT_QUOTES); ?>;
+				--site-color-text: <?php echo htmlspecialchars($site['theme']['text'] ?? '#ffffff', ENT_QUOTES); ?>;
+			}
+		</style>
+		<?php } ?>
 		
 		<!--  JAVASCRIPT  -->
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
@@ -94,7 +105,7 @@
 					<?php include $_SERVER["DOCUMENT_ROOT"].'/core/pages/includes/footer.php'; ?>
 				</div>
 				
-				<?php include $_SERVER["DOCUMENT_ROOT"].'/core/pages/includes/chat.php'; ?>
+				<?php // Chat removed from layout per admin customization request. ?>
 			</div>
 		</div>
 

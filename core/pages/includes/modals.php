@@ -674,7 +674,7 @@ $path = $_GET['page'];
 								<div class="flex column gap-2">
 									<a class="offer_buyer_profile flex gap-2 justify-center items-center" href="" target="_blank">
 										<div class="avatar-field relative">
-											<img class="avatar icon-medium rounded-full" src="https://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg">
+											<img class="avatar icon-medium rounded-full" src="http://casino-site.test:8080/template/img/avatar1.png">
 										</div>
 										<div>None</div>
 									</a>
@@ -703,7 +703,7 @@ $path = $_GET['page'];
 								<div class="flex column gap-2">
 									<a class="offer_buyer_profile flex gap-2 justify-center items-center" href="" target="_blank">
 										<div class="avatar-field relative">
-											<img class="avatar icon-medium rounded-full" src="https://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg">
+											<img class="avatar icon-medium rounded-full" src="http://casino-site.test:8080/template/img/avatar1.png">
 										</div>
 										<div>None</div>
 									</a>
@@ -733,7 +733,7 @@ $path = $_GET['page'];
 								<div class="flex column gap-2">
 									<a class="offer_buyer_profile flex gap-2 justify-center items-center" href="" target="_blank">
 										<div class="avatar-field relative">
-											<img class="avatar icon-medium rounded-full" src="https://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg">
+											<img class="avatar icon-medium rounded-full" src="http://casino-site.test:8080/template/img/avatar1.png">
 										</div>
 										<div>None</div>
 									</a>

@@ -1,529 +1,549 @@
 <?php
-  global $Other;
+global $Other;
 
-	$level = $Other->calculateLevel($user['xp']);
+$rank = intval($user['rank'] ?? 0);
+$accountType = strtolower(strval($user['account_type'] ?? ''));
+if($accountType === '') {
+  if(in_array($rank, array(1, 100), true)) $accountType = 'admin';
+  else if($rank === 2) $accountType = 'agent';
+  else $accountType = 'player';
+}
 
-	$level_class = array('tier-steel', 'tier-bronze', 'tier-silver', 'tier-gold', 'tier-diamond')[intval($level['level'] / 25)];
-	$rank_name = $site['ranks_name'][$user['rank']];
+$isAdmin = ($accountType === 'admin' || in_array($rank, array(1, 100), true));
+$isAgent = ($accountType === 'agent');
+$isManager = ($isAdmin || $isAgent);
 
+$level = $Other->calculateLevel($user['xp'] ?? 0);
+$levelPercent = 0;
+if(($level['next'] - $level['start']) > 0) {
+  $levelPercent = $Other->roundedToFixed((($level['have'] - $level['start']) / ($level['next'] - $level['start'])) * 100, 2);
+}
 
-	$tier = 0;
-	for($tier = 0; $tier < sizeof($affiliates['requirement']); $tier++) {
-	  if($affiliates['deposited'] < $affiliates['requirement'][$tier]) break;
-	}
+$transactions = is_array($stats['transactions'] ?? null) ? $stats['transactions'] : array();
+$transfers = is_array($stats['transfers'] ?? null) ? $stats['transfers'] : array();
+
+$totalBets = 0;
+$totalWins = 0;
+if(is_array($stats['stats'] ?? null)) {
+  foreach($stats['stats'] as $s) {
+    $service = strval($s['service'] ?? '');
+    $amount = floatval($s['amount'] ?? 0);
+    if(substr($service, -4) === '_bet') $totalBets += abs($amount);
+    if(substr($service, -4) === '_win') $totalWins += abs($amount);
+  }
+}
+$netProfit = $totalWins - $totalBets;
 ?>
 
 <link rel="stylesheet" type="text/css" href="/template/css/profile.css" />
-<script type="text/javascript">
-  const togglePTab = i => {
-    let el = document.getElementsByClassName('menu-btn');
-    let el2 = document.getElementsByClassName('tab');
 
-    for(let j in el) {
-      el[j].setAttribute('data-active', j == i);
-      el2[j].setAttribute('data-active', j == i);
+<script type="text/javascript">
+  function rpEscape(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  function rpFormatAmount(v) {
+    const n = Number(v || 0);
+    if(!Number.isFinite(n)) return '0.00';
+    return n.toFixed(2);
+  }
+
+  function rpToggleTab(tab) {
+    $('.rp-tab-btn').attr('data-active', 'false');
+    $('.rp-tab-btn[data-tab="' + tab + '"]').attr('data-active', 'true');
+
+    $('.rp-tab').removeClass('active');
+    $('.rp-tab[data-tab="' + tab + '"]').addClass('active');
+
+    if(tab === 'team') rpLoadHierarchyTree();
+    if(tab === 'credits') rpLoadHierarchyStats();
+    if(tab === 'ledger') rpLoadHierarchyLedger();
+  }
+
+  function rpSyncProfileChecks() {
+    ['sounds', 'anonymous', 'private'].forEach(function(name) {
+      const checked = $('input[type="checkbox"][data-setting="' + name + '"]').is(':checked');
+      $('.rp-check[data-setting="' + name + '"]').attr('data-check', checked ? 'true' : 'false');
+    });
+  }
+
+  function rpToggleSetting(name) {
+    const el = $('input[type="checkbox"][data-setting="' + name + '"]');
+    if(!el.length) return;
+    el.trigger('click');
+    setTimeout(rpSyncProfileChecks, 80);
+  }
+
+  async function rpApiGet(action, query) {
+    const qs = query ? ('&' + new URLSearchParams(query).toString()) : '';
+    const res = await fetch('/api/' + action + '?_=' + Date.now() + qs, { credentials: 'same-origin' });
+    return await res.json();
+  }
+
+  async function rpApiPost(action, data) {
+    const fd = new FormData();
+    Object.keys(data || {}).forEach(function(k){ fd.append(k, data[k]); });
+    const res = await fetch('/api/' + action, { method: 'POST', body: fd, credentials: 'same-origin' });
+    return await res.json();
+  }
+
+  async function rpLoadHierarchyStats() {
+    const target = document.getElementById('rp_stats_cards');
+    if(!target) return;
+    target.innerHTML = '<div class="rp-empty">Loading...</div>';
+
+    try {
+      const j = await rpApiGet('hierarchyStats');
+      if(j.status !== 'ok') throw new Error(j.message || 'Unable to load stats');
+
+      const html = [];
+      html.push('<div class="rp-kpi"><span>Volume today</span><strong>' + rpFormatAmount(j.volume_today) + '</strong></div>');
+      if(j.agents !== undefined) html.push('<div class="rp-kpi"><span>Agents</span><strong>' + rpEscape(j.agents) + '</strong></div>');
+      if(j.players !== undefined) html.push('<div class="rp-kpi"><span>Players</span><strong>' + rpEscape(j.players) + '</strong></div>');
+      if(j.direct_children !== undefined) html.push('<div class="rp-kpi"><span>Direct children</span><strong>' + rpEscape(j.direct_children) + '</strong></div>');
+      target.innerHTML = html.join('');
+    } catch(e) {
+      target.innerHTML = '<div class="rp-empty">Failed to load statistics.</div>';
     }
   }
 
-  const updateCheckmarks = () => {
-  	setTimeout(() => {
-  		let s = $('input[type="checkbox"][data-setting="sounds"]');
-    	let a = $('input[type="checkbox"][data-setting="anonymous"]');
-    	let p = $('input[type="checkbox"][data-setting="private"]');
+  async function rpLoadHierarchyTree() {
+    const body = document.getElementById('rp_team_rows');
+    if(!body) return;
+    body.innerHTML = '<tr><td colspan="6" class="rp-empty">Loading...</td></tr>';
 
-    	$('.check[data-setting="sounds"]').attr('data-check', s.is(':checked'));
-    	$('.check[data-setting="anonymous"]').attr('data-check', a.is(':checked'));
-    	$('.check[data-setting="private"]').attr('data-check', p.is(':checked'));
-  	}, 500);
+    try {
+      const j = await rpApiGet('hierarchyTree');
+      if(j.status !== 'ok') throw new Error(j.message || 'Unable to load hierarchy');
+      const nodes = Array.isArray(j.nodes) ? j.nodes : [];
+      if(nodes.length === 0) {
+        body.innerHTML = '<tr><td colspan="6" class="rp-empty">No linked accounts yet.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = nodes.map(function(n){
+        return '<tr>' +
+          '<td>#' + rpEscape(n.userid) + '</td>' +
+          '<td>' + rpEscape(n.username || n.name || '-') + '</td>' +
+          '<td><span class="rp-type rp-type-' + rpEscape((n.account_type || 'player').toLowerCase()) + '">' + rpEscape(n.account_type || 'player') + '</span></td>' +
+          '<td>' + rpEscape(n.parent_userid || '-') + '</td>' +
+          '<td>' + rpFormatAmount(n.balance || 0) + '</td>' +
+          '<td>' + ((String(n.is_active) === '1') ? 'Active' : 'Disabled') + '</td>' +
+        '</tr>';
+      }).join('');
+    } catch(e) {
+      body.innerHTML = '<tr><td colspan="6" class="rp-empty">Unable to load team tree.</td></tr>';
+    }
   }
 
-  const updateCheckmark = name => {
-  	let s = $(`input[type="checkbox"][data-setting="${name}"]`);
-  	s.click();
-  	$(`.check[data-setting="${name}"]`).attr('data-check', s.is(':checked'));
+  async function rpLoadHierarchyLedger() {
+    const body = document.getElementById('rp_ledger_rows');
+    if(!body) return;
+    body.innerHTML = '<tr><td colspan="7" class="rp-empty">Loading...</td></tr>';
+
+    try {
+      const j = await rpApiGet('hierarchyTransactions', { limit: 100 });
+      if(j.status !== 'ok') throw new Error(j.message || 'Unable to load ledger');
+      const rows = Array.isArray(j.rows) ? j.rows : [];
+      if(rows.length === 0) {
+        body.innerHTML = '<tr><td colspan="7" class="rp-empty">No credit operations found.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = rows.map(function(r){
+        const date = r.created_at ? new Date(Number(r.created_at) * 1000).toLocaleString() : '-';
+        return '<tr>' +
+          '<td>#' + rpEscape(r.id) + '</td>' +
+          '<td>' + rpEscape(r.tx_type || '-') + '</td>' +
+          '<td>' + rpEscape(r.from_username || r.from_userid || '-') + '</td>' +
+          '<td>' + rpEscape(r.to_username || r.to_userid || '-') + '</td>' +
+          '<td>' + rpFormatAmount(r.amount || 0) + '</td>' +
+          '<td>' + rpEscape(r.status || '-') + '</td>' +
+          '<td>' + rpEscape(date) + '</td>' +
+        '</tr>';
+      }).join('');
+    } catch(e) {
+      body.innerHTML = '<tr><td colspan="7" class="rp-empty">Unable to load ledger history.</td></tr>';
+    }
   }
 
-  connect_events.push(updateCheckmarks);
+  async function rpHandleCreateAccount(ev) {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
 
+    try {
+      const j = await rpApiPost('hierarchyCreateAccount', {
+        username: form.username.value.trim(),
+        email: form.email.value.trim(),
+        password: form.password.value,
+        name: form.name.value.trim(),
+        account_type: form.account_type.value
+      });
+      if(j.status !== 'ok') throw new Error(j.message || 'Failed to create account');
+      toastr['success']('Account created successfully.');
+      form.reset();
+      rpLoadHierarchyTree();
+      rpLoadHierarchyStats();
+    } catch(e) {
+      toastr['error'](e.message || 'Create account failed');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function rpHandleTransfer(ev) {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+
+    try {
+      const j = await rpApiPost('hierarchyTransferCredits', {
+        to_userid: form.to_userid.value.trim(),
+        amount: form.amount.value.trim(),
+        note: form.note.value.trim()
+      });
+      if(j.status !== 'ok') throw new Error(j.message || 'Transfer failed');
+      toastr['success']('Transfer completed.');
+      form.reset();
+      rpLoadHierarchyStats();
+      rpLoadHierarchyLedger();
+      rpLoadHierarchyTree();
+    } catch(e) {
+      toastr['error'](e.message || 'Transfer failed');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function rpHandleMint(ev) {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+
+    try {
+      const j = await rpApiPost('hierarchyMintCredits', {
+        to_userid: form.to_userid.value.trim(),
+        amount: form.amount.value.trim(),
+        note: form.note.value.trim()
+      });
+      if(j.status !== 'ok') throw new Error(j.message || 'Mint failed');
+      toastr['success']('Credits minted.');
+      form.reset();
+      rpLoadHierarchyStats();
+      rpLoadHierarchyLedger();
+      rpLoadHierarchyTree();
+    } catch(e) {
+      toastr['error'](e.message || 'Mint failed');
+    } finally {
+      btn.disabled = false;
+    }
+  }
 
   $(document).ready(function(){
-    if(window.location.hash.substring(1) == 'r') {
-      togglePTab(1);
+    const hash = (window.location.hash || '').replace('#', '');
+    const hasTab = $('.rp-tab-btn[data-tab="' + hash + '"]').length > 0;
+    rpToggleTab(hasTab ? hash : 'overview');
+
+    setTimeout(rpSyncProfileChecks, 120);
+    setTimeout(rpSyncProfileChecks, 900);
+
+    if($('.rp-manager-zone').length > 0) {
+      rpLoadHierarchyStats();
+      rpLoadHierarchyTree();
+      rpLoadHierarchyLedger();
     }
-  }) 
+  });
 </script>
 
-<div class="profile">
-  <div class="header">
-    <img src="/template/img/profile.png" alt="" class="bg" />
+<div class="role-profile">
+  <section class="rp-hero">
+    <img src="/template/img/profile.png" alt="" class="rp-hero-bg" />
+    <div class="rp-hero-overlay"></div>
 
-    <div class="user">
-      <img src="<?php echo $user['avatar']; ?>" alt="" class="avatar" />
-
-      <div class="text">
-        <p class="name"><?php echo $user['name']; ?></p>
-        <p class="sub"><?php echo $user['userid']; ?></p>
+    <div class="rp-user">
+      <img src="<?php echo htmlspecialchars($user['avatar']); ?>" alt="Avatar" class="rp-avatar" />
+      <div class="rp-user-meta">
+        <h2><?php echo htmlspecialchars($user['name']); ?></h2>
+        <p>ID #<?php echo htmlspecialchars($user['userid']); ?> | <?php echo strtoupper($accountType); ?></p>
       </div>
     </div>
 
-    <div class="level">
-      <p class="l">Lvl. <?php echo $level['level']; ?></p>
-      <p class="r"><?php echo $level['level'] + 1; ?></p>
-
-      <div class="c">
-        <div style="width:<?php echo number_format($Other->roundedToFixed(($level['have'] - $level['start']) / ($level['next'] - $level['start']) * 100, 2), 2, '.', ''); ?>%"></div>
+    <div class="rp-level">
+      <div class="rp-level-head">
+        <span>Lv. <?php echo intval($level['level']); ?></span>
+        <span>Next: <?php echo intval($level['level']) + 1; ?></span>
+      </div>
+      <div class="rp-level-bar">
+        <div style="width:<?php echo max(0, min(100, floatval($levelPercent))); ?>%"></div>
       </div>
     </div>
+  </section>
 
-    <div class="gradient"></div>
-  </div>
+  <nav class="rp-tabs-nav">
+    <button class="rp-tab-btn" data-tab="overview" onclick="rpToggleTab('overview')">Overview</button>
+    <button class="rp-tab-btn" data-tab="activity" onclick="rpToggleTab('activity')">Activity</button>
+    <button class="rp-tab-btn" data-tab="settings" onclick="rpToggleTab('settings')">Settings</button>
+    <?php if($isManager) { ?>
+      <button class="rp-tab-btn" data-tab="team" onclick="rpToggleTab('team')">Team</button>
+      <button class="rp-tab-btn" data-tab="credits" onclick="rpToggleTab('credits')">Credits</button>
+      <button class="rp-tab-btn" data-tab="ledger" onclick="rpToggleTab('ledger')">Ledger</button>
+    <?php } ?>
+  </nav>
 
-  <div class="menu">
-    <button class="menu-btn" onclick="togglePTab(0)" data-active="true">Summary</button>
-    <button class="menu-btn" onclick="togglePTab(1)">Affiliates</button>
-    <button class="menu-btn" onclick="togglePTab(2)">Withdraws</button>
-    <button class="menu-btn" onclick="togglePTab(3)">Transactions</button>
-    <button class="menu-btn" onclick="togglePTab(4)">Transfers</button>
-    <button class="menu-btn" onclick="togglePTab(5)">Stats</button>
-  </div>
-
-  <!-- Summary -->
-  <div class="tab" data-active="true">
-    <div class="fx-h">
-      <div class="stats bx">
-        <h3>Statistics</h3>
-        <p class="desc" style="margin-bottom:20px">This is a quick overview of your statistics. To see more details, go to the "stats" tab.</p>
-
-        <div style="margin-top:auto;">
-          <div class="eq">
-            <p><i class="fa fa-coins"></i> <?php echo $Other->getFormatAmountString($profile['win']);?></p>
-            <span>Total wins</span>
-          </div>
-
-          <i class="fa fa-minus s"></i>
-
-          <div class="eq">
-            <p><i class="fa fa-coins"></i> <?php echo $Other->getFormatAmountString($profile['bet']);?></p>
-            <span>Total bets</span>
-          </div>
-
-          <i class="fa fa-equals s"></i>
-
-          <div class="eq">
-            <p><i class="fa fa-coins"></i> <?php echo $Other->getFormatAmountString($profile['win'] - $profile['bet']);?></p>
-            <span>Profit</span>
-          </div>
+  <section class="rp-tab" data-tab="overview">
+    <div class="rp-cards">
+      <article class="rp-card">
+        <h3>Wallet</h3>
+        <div class="rp-kpi-list">
+          <div class="rp-kpi"><span>Current balance</span><strong><?php echo $Other->getFormatAmountString($user['balance'] ?? 0); ?></strong></div>
+          <div class="rp-kpi"><span>Total bets</span><strong><?php echo $Other->getFormatAmountString($totalBets); ?></strong></div>
+          <div class="rp-kpi"><span>Total wins</span><strong><?php echo $Other->getFormatAmountString($totalWins); ?></strong></div>
+          <div class="rp-kpi"><span>Net result</span><strong class="<?php echo ($netProfit >= 0) ? 'rp-pos' : 'rp-neg'; ?>"><?php echo $Other->getFormatAmountString($netProfit); ?></strong></div>
         </div>
-      </div>
+      </article>
 
-
-      <div class="se bx">
-        <h3>
-          <span>Self exclusion</span>
-          
-          <?php if($user['exclusion'] > time()) { ?>
-          <span class="status" style="color:#40ff46">Active (Expires <?php echo $Other->makeDate($user['exclusion']); ?>)</span>
-          <?php } else { ?>
-          <span class="status">Not active</span>
-          <?php } ?>
-        </h3>
-        <p class="desc">If enabled, you won't be able to bet, claim rewards, send coins or deposit anything until the restriction expires.</p>
-        <p class="desc">Withdraws and chat privileges will remain active. Use it if you'd like to take a break from playing for an extended period. For custom restrictions, you can always contact us.</p>
-
-        <div class="btns">
-          <button class="self_exclision" data-exclusion="24hours">24 hours</button>
-          <button class="self_exclision" data-exclusion="24hours">7 days</button>
-          <button class="self_exclision" data-exclusion="24hours">30 days</button>
+      <article class="rp-card">
+        <h3>Role details</h3>
+        <div class="rp-meta-grid">
+          <div><span>Account type</span><strong><?php echo htmlspecialchars($accountType); ?></strong></div>
+          <div><span>Rank</span><strong><?php echo intval($rank); ?></strong></div>
+          <div><span>Transfer daily limit</span><strong><?php echo $Other->getFormatAmountString($user['transfer_daily_limit'] ?? 0); ?></strong></div>
+          <div><span>Transfer single limit</span><strong><?php echo $Other->getFormatAmountString($user['transfer_single_limit'] ?? 0); ?></strong></div>
+          <div><span>Commission</span><strong><?php echo number_format((floatval($user['commission_bps'] ?? 0) / 100), 2); ?>%</strong></div>
+          <div><span>Created</span><strong><?php echo $Other->makeDate($user['time_create']); ?></strong></div>
         </div>
+      </article>
 
-        <p class="desc" style="color:#ff4040">During this time, we will NOT remove your restrictions for ANY reason, even if you change your mind.</p>
-      </div>
+      <article class="rp-card">
+        <h3>Self exclusion</h3>
+        <p class="rp-muted">Use this when you want to temporarily block betting and risky actions.</p>
+        <div class="rp-inline-actions">
+          <button class="site-button purple self_exclision" data-exclusion="24hours">24h</button>
+          <button class="site-button purple self_exclision" data-exclusion="7days">7d</button>
+          <button class="site-button purple self_exclision" data-exclusion="30days">30d</button>
+        </div>
+      </article>
     </div>
+  </section>
 
-
-    <div class="st bx">
-      <h3>Settings</h3>
-      <p class="desc" style="margin-bottom:20px;border-bottom:1px solid #1f2630;padding-bottom:10px">You can change your profile and Steam settings below.</p>
-
-
-      <div class="stt">
-        <div class="l2">
-          <h3>Verification</h3>
-          <?php if(!$user['verified']) { ?>
-          	<p class="desc" style="color:#ff4040">Your account is not verified.</p>
-          <?php } else { ?>
-          	<p class="desc" style="color:#40ff46">Your account is verified.</p>
-          <?php } ?>
+  <section class="rp-tab" data-tab="activity">
+    <div class="rp-cards">
+      <article class="rp-card rp-full">
+        <h3>Recent transactions</h3>
+        <div class="rp-table-wrap">
+          <table class="rp-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Service</th>
+                <th>Amount</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php if(sizeof($transactions) > 0) { ?>
+                <?php foreach($transactions as $t) { ?>
+                  <tr>
+                    <td>#<?php echo intval($t['id']); ?></td>
+                    <td><?php echo htmlspecialchars(ucfirst(str_replace('_', ' ', $t['service']))); ?></td>
+                    <td class="<?php echo (floatval($t['amount']) < 0) ? 'rp-neg' : 'rp-pos'; ?>">
+                      <?php echo $Other->getFormatAmountString($t['amount']); ?>
+                    </td>
+                    <td><?php echo $Other->makeDate($t['time']); ?></td>
+                  </tr>
+                <?php } ?>
+              <?php } else { ?>
+                <tr><td colspan="4" class="rp-empty">No transactions found.</td></tr>
+              <?php } ?>
+            </tbody>
+          </table>
         </div>
+      </article>
 
-        <?php if(!$user['verified']) { ?>
-        	<button class="resend_verify">Send verification email</button>
-        <?php } ?>
-      </div>
-
-      <div class="stt">
-        <div class="l">
-          <h3>Sounds</h3>
-          <p class="desc">When enabled, game sounds will be active.</p>
+      <article class="rp-card rp-full">
+        <h3>Recent transfers</h3>
+        <div class="rp-table-wrap">
+          <table class="rp-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>From</th>
+                <th>To</th>
+                <th>Amount</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php if(sizeof($transfers) > 0) { ?>
+                <?php foreach($transfers as $t) { ?>
+                  <tr>
+                    <td>#<?php echo intval($t['id']); ?></td>
+                    <td><?php echo ($t['from_userid'] == $user['userid']) ? 'You' : intval($t['from_userid']); ?></td>
+                    <td><?php echo ($t['to_userid'] == $user['userid']) ? 'You' : intval($t['to_userid']); ?></td>
+                    <td><?php echo $Other->getFormatAmountString($t['amount']); ?></td>
+                    <td><?php echo $Other->makeDate($t['time']); ?></td>
+                  </tr>
+                <?php } ?>
+              <?php } else { ?>
+                <tr><td colspan="5" class="rp-empty">No transfers found.</td></tr>
+              <?php } ?>
+            </tbody>
+          </table>
         </div>
-
-        <input type="checkbox" class="field_element_input change-setting" data-setting="sounds">
-        <div onclick="updateCheckmark('sounds')" class="check" data-check="false" data-setting="sounds"><div></div></div>
-      </div>
-
-      <div class="stt">
-        <div class="l">
-          <h3>Anonymous</h3>
-          <p class="desc">When enabled, your name and avatar will be hidden from other users.</p>
-        </div>
-
-        <input type="checkbox" class="field_element_input change-setting" data-setting="anonymous">
-        <div onclick="updateCheckmark('anonymous')" class="check" data-check="false" data-setting="anonymous"><div></div></div>
-      </div>
-
-      <div class="stt">
-        <div class="l">
-          <h3>Private</h3>
-          <p class="desc">When enabled, your profile will be private.</p>
-        </div>
-
-        <input type="checkbox" class="field_element_input change-setting" data-setting="private">
-        <div onclick="updateCheckmark('private')" class="check" data-check="false" data-setting="private"><div></div></div>
-      </div>
-
+      </article>
     </div>
-  </div>
+  </section>
 
-  <!-- Affiliates -->
-  <div class="tab affiliates">
-    <div class="list">
-      <div class="table-container">
-        <div class="table-header">
-          <div class="table-row">
-            <div class="table-column text-left">Tier</div>
-            <div class="table-column text-left">Requirement</div>
-            <div class="table-column text-left">Deposit</div>
-            <div class="table-column text-left">Bet</div>
+  <section class="rp-tab" data-tab="settings">
+    <div class="rp-cards">
+      <article class="rp-card rp-full">
+        <h3>Profile settings</h3>
+        <div class="rp-setting-row">
+          <div>
+            <h4>Sounds</h4>
+            <p class="rp-muted">Enable game sounds and effects.</p>
           </div>
+          <input type="checkbox" class="field_element_input change-setting" data-setting="sounds">
+          <button type="button" class="rp-check" data-setting="sounds" data-check="false" onclick="rpToggleSetting('sounds')"><span></span></button>
         </div>
-        
-        <div class="table-body">
-          <?php foreach($affiliates['requirement'] as $key => $value){ ?>
-          <div class="table-row <?php if($tier - 1 == $key) echo 'active'; ?>">
-            <div class="table-column text-left"><?php echo $key + 1;?></div>
-            <div class="table-column text-left"><?php echo $Other->getFormatAmountString($value);?></div>
-            <div class="table-column text-left"><?php echo $Other->roundedToFixed($affiliates['commission']['deposit'] * ($key + 1), 2);?>%</div>
-            <div class="table-column text-left"><?php echo $Other->roundedToFixed($affiliates['commission']['bet'] * ($key + 1), 2);?>%</div>
+
+        <div class="rp-setting-row">
+          <div>
+            <h4>Anonymous mode</h4>
+            <p class="rp-muted">Hide your avatar and display name in shared areas.</p>
           </div>
-          <?php } ?>
+          <input type="checkbox" class="field_element_input change-setting" data-setting="anonymous">
+          <button type="button" class="rp-check" data-setting="anonymous" data-check="false" onclick="rpToggleSetting('anonymous')"><span></span></button>
         </div>
-      </div>
+
+        <div class="rp-setting-row">
+          <div>
+            <h4>Private profile</h4>
+            <p class="rp-muted">Restrict what other users can see.</p>
+          </div>
+          <input type="checkbox" class="field_element_input change-setting" data-setting="private">
+          <button type="button" class="rp-check" data-setting="private" data-check="false" onclick="rpToggleSetting('private')"><span></span></button>
+        </div>
+      </article>
     </div>
+  </section>
 
-    <div class="aff">
-      <div class="aff2">
-        <div class="stats bx">
-          <p class="desc">Bet commision</p>
-          <p class="coin">
-            <span>0.00000</span>
-            <i class="fa fa-coins"></i>
-          </p>
-        </div>
-
-        <div class="stats bx">
-          <p class="desc">Deposit commision</p>
-          <p class="coin">
-            <span>0.00000</span>
-            <i class="fa fa-coins"></i>
-          </p>
-        </div>
-
-        <div class="stats bx">
-          <p class="desc">Collected</p>
-          <p class="coin">
-            <span>0.00</span>
-            <i class="fa fa-coins"></i>
-          </p>
-        </div>
-
-        <div class="stats bx">
-          <p class="desc">Available</p>
-          <p class="coin">
-            <span>0.00000</span>
-            <i class="fa fa-coins"></i>
-          </p>
-        </div>
-      </div>
-
-      <button class="site-button collect purple" id="collect_affiliates_referral_available">Click here to collect</button>
-
-      <div class="table-container">
-        <div class="table-header">
-          <div class="table-row">
-            <div class="table-column text-left">Username</div>
-            <!-- <div class="table-column text-left">Wagered</div> -->
-            <!-- <div class="table-column text-left">Deposited</div> -->
-            <div class="table-column text-left">Commission wagered</div>
-            <div class="table-column text-left">Commission deposited</div>
-            <div class="table-column text-left">Total</div>
+  <?php if($isManager) { ?>
+  <section class="rp-tab rp-manager-zone" data-tab="team">
+    <div class="rp-cards">
+      <article class="rp-card">
+        <h3>Create child account</h3>
+        <form class="rp-form" onsubmit="rpHandleCreateAccount(event)">
+          <div class="rp-form-grid">
+            <label>Name<input type="text" name="name" required></label>
+            <label>Username<input type="text" name="username" required></label>
+            <label>Email<input type="email" name="email" required></label>
+            <label>Password<input type="password" name="password" required></label>
+            <label>Type
+              <select name="account_type">
+                <?php if($isAdmin) { ?><option value="admin">Admin</option><?php } ?>
+                <option value="agent">Agent</option>
+                <option value="player" selected>Player</option>
+              </select>
+            </label>
           </div>
+          <button type="submit" class="site-button purple">Create account</button>
+        </form>
+      </article>
+
+      <article class="rp-card rp-full">
+        <h3>Hierarchy tree</h3>
+        <div class="rp-table-wrap">
+          <table class="rp-table">
+            <thead>
+              <tr>
+                <th>User ID</th>
+                <th>Username</th>
+                <th>Type</th>
+                <th>Parent</th>
+                <th>Balance</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="rp_team_rows">
+              <tr><td colspan="6" class="rp-empty">Loading...</td></tr>
+            </tbody>
+          </table>
         </div>
-        
-        <div class="table-body">
-          <?php if(sizeof($stats['affiliates']) > 0){?>
-          <?php foreach($stats['affiliates'] as $key => $value){ ?>
-          <div class="table-row">
-            <div class="table-column text-left">
-              <div style="display:inline-block;">
-                <img class="avatar icon-small rounded-full" style="float:left;margin:0 5px 0 0" src="<?php echo $value['avatar']; ?>">
-                <div class="text-left ellipsis" style="color:#fff;float:left;line-height:30px"><?php echo $value['name']; ?></div>
-              </div>
-            </div>
-            <!-- <div class="table-column text-left"><?php echo $Other->getFormatAmountString($value['wagered']);?></div> -->
-            <!-- <div class="table-column text-left"><?php echo $Other->getFormatAmountString($value['deposited']);?></div> -->
-            <div class="table-column text-left"><?php echo number_format($Other->roundedToFixed($value['commission_wagered'], 5), 5, '.', '');?></div>
-            <div class="table-column text-left"><?php echo number_format($Other->roundedToFixed($value['commission_deposited'], 5), 5, '.', '');?></div>
-            <div class="table-column text-left"><?php echo number_format($Other->roundedToFixed($value['commission_deposited'] + $value['commission_wagered'], 5), 5, '.', '');?></div>
-          </div>
-          <?php } ?>
-          <?php } else { ?>
-          <div class="table-row">
-            <div class="table-column">No data found</div>
-          </div>
-          <?php } ?>
-        </div>
-      </div>
+      </article>
     </div>
-  </div>
+  </section>
 
-  <!-- Crypto offers -->
-  <div class="tab">
-  	<div class="table-container">
-      <div class="table-header">
-        <div class="table-row">
-          <div class="table-column text-left">Id</div>
-          <div class="table-column text-left">Amount</div>
-          <div class="table-column text-left">Type</div>
-          <div class="table-column text-left">Status</div>
-          <div class="table-column text-left">Date</div>
+  <section class="rp-tab rp-manager-zone" data-tab="credits">
+    <div class="rp-cards">
+      <article class="rp-card rp-full">
+        <h3>Credit statistics</h3>
+        <div id="rp_stats_cards" class="rp-kpi-list">
+          <div class="rp-empty">Loading...</div>
         </div>
-      </div>
-      
-      <div class="table-body">
-        <?php if(sizeof($stats['offers_crypto']) > 0){?>
-        <?php foreach($stats['offers_crypto'] as $key => $value){ ?>
-        <div class="table-row text-<?php if($value['status'] == 1) { ?>success<?php } else { ?>danger<?php } ?>">
-          <div class="table-column text-left">#<?php echo $value['id'];?></div>
-          <div class="table-column text-left"><?php echo $value['amount'];?></div>
-          <div class="table-column text-left"><?php echo $value['type']; ?></div>
-          <div class="table-column text-left"><?php if($value['status'] == 1){ ?>Completed<?php } elseif($value['status'] == 0){ ?>Pending<?php }elseif($value['status'] == 2){ ?>Declined<?php } ?></div>
-          <div class="table-column text-left"><?php echo $value['date']; ?></div>
-        </div>
-        <?php } ?>
-        <?php } else { ?>
-        <div class="table-row">
-          <div class="table-column">No data found</div>
-        </div>
-        <?php } ?>
-      </div>
+      </article>
+
+      <article class="rp-card">
+        <h3>Transfer credits</h3>
+        <form class="rp-form" onsubmit="rpHandleTransfer(event)">
+          <div class="rp-form-grid">
+            <label>To user ID<input type="number" min="1" name="to_userid" required></label>
+            <label>Amount<input type="number" min="0.01" step="0.01" name="amount" required></label>
+            <label class="rp-col-2">Note<input type="text" name="note" maxlength="255"></label>
+          </div>
+          <button type="submit" class="site-button purple">Send credits</button>
+        </form>
+      </article>
+
+      <?php if($isAdmin) { ?>
+      <article class="rp-card">
+        <h3>Mint credits (Admin)</h3>
+        <form class="rp-form" onsubmit="rpHandleMint(event)">
+          <div class="rp-form-grid">
+            <label>Target user ID<input type="number" min="1" name="to_userid" required></label>
+            <label>Amount<input type="number" min="0.01" step="0.01" name="amount" required></label>
+            <label class="rp-col-2">Note<input type="text" name="note" maxlength="255"></label>
+          </div>
+          <button type="submit" class="site-button purple">Mint now</button>
+        </form>
+      </article>
+      <?php } ?>
     </div>
-  </div>
+  </section>
 
-  <!-- Transactions -->
-  <div class="tab">
-  	<div class="table-container">
-      <div class="table-header">
-        <div class="table-row">
-          <div class="table-column text-left">Id</div>
-          <div class="table-column text-left">Service</div>
-          <div class="table-column text-left">Amount</div>
-          <div class="table-column text-left">Date</div>
+  <section class="rp-tab rp-manager-zone" data-tab="ledger">
+    <div class="rp-cards">
+      <article class="rp-card rp-full">
+        <h3>Credits ledger</h3>
+        <div class="rp-table-wrap">
+          <table class="rp-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Type</th>
+                <th>From</th>
+                <th>To</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="rp_ledger_rows">
+              <tr><td colspan="7" class="rp-empty">Loading...</td></tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-      
-      <div class="table-body">
-        <?php if(sizeof($stats['transactions']) > 0){
-
-          $transactions = array_reverse($stats['transactions']);
-          
-          function writeTransaction($i, $b, $transactions){
-            if($i >= sizeof($transactions)) return;
-            
-            $value = $transactions[$i];
-            
-            writeTransaction($i + 1, $b + $value['amount'], $transactions);
-            $Other = new Other();
-
-            echo '<div class="table-row text-' . (($value['amount'] < 0) ? 'danger' : 'success') . '">'.
-              '<div class="table-column text-left">#' . $value['id'] . '</div>'.
-              '<div class="table-column text-left">' . ucfirst(implode(' ', explode('_', $value['service']))) . '</div>'.
-              '<div class="table-column text-left">$' . $Other->getFormatAmountString($b) . ' ' . (($value['amount'] < 0) ? '-' : '+') . ' $' . $Other->getFormatAmountString(abs($value['amount'])) . ' = $' . $Other->getFormatAmountString($b + $value['amount']) . '</div>'.
-              '<div class="table-column text-left">' . $Other->makeDate($value['time']) . '</div>'.
-            '</div>';
-          } 
-          
-          writeTransaction(0, $stats['balance'], $transactions);
-        } else { ?>
-        <div class="table-row">
-          <div class="table-column">No data found</div>
-        </div>
-        <?php } ?>
-      </div>
+      </article>
     </div>
-  </div>
-
-  <!-- Transfers -->
-  <div class="tab">
-  	<div class="table-container">
-      <div class="table-header">
-        <div class="table-row">
-          <div class="table-column text-left">Id</div>
-          <div class="table-column text-left">From</div>
-          <div class="table-column text-left">To</div>
-          <div class="table-column text-left">Amount</div>
-          <div class="table-column text-left">Date</div>
-        </div>
-      </div>
-      
-      <div class="table-body">
-        <?php if(sizeof($stats['transfers']) > 0){?>
-        <?php foreach($stats['transfers'] as $key => $value){ ?>
-          <div class="table-row text-<?php if($value['from_userid'] == $user['userid']) { ?>danger<?php } else { ?>success<?php } ?>">
-            <div class="table-column text-left"><?php echo $value['id'];?></div>
-            <div class="table-column text-left"><?php echo ($value['from_userid'] == $user['userid']) ? 'YOU': $value['from_userid'];?></div>
-            <div class="table-column text-left"><?php echo ($value['to_userid'] == $user['userid']) ? 'YOU' : $value['to_userid'];?></div>
-            <div class="table-column text-left"><?php echo $Other->getFormatAmountString($value['amount']);?></div>
-            <div class="table-column text-left"><?php echo $Other->makeDate($value['time']);?></div>
-          </div>
-        <?php } ?>
-        <?php } else { ?>
-        <div class="table-row">
-          <div class="table-column">No data found</div>
-        </div>
-        <?php } ?>
-      </div>
-    </div>
-  </div>
-
-  <!-- Stats -->
-  <div class="tab">
-  	<div class="flex responsive gap-1">
-      <div class="width-6 responsive text-left">
-        <div class="text-color mb-1 text-upper font-8">Games Stats</div>
-        
-        <div class="table-container">
-          <div class="table-header">
-            <div class="table-row">
-              <div class="table-column text-left">Game</div>
-              <div class="table-column text-left">Bets</div>
-              <div class="table-column text-left">Wins</div>
-              <div class="table-column text-left">Profit</div>
-            </div>
-          </div>
-          
-          <div class="table-body">
-            <div class="table-row">
-              <div class="table-column text-left">Roulette</div>
-              <div class="table-column text-left"><?php $totalRouletteBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'roulette_bet') $totalRouletteBets += $value['amount']; echo $Other->getFormatAmountString($totalRouletteBets); ?></div>
-              <div class="table-column text-left"><?php $totalRouletteWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'roulette_win') $totalRouletteWins += $value['amount']; echo $Other->getFormatAmountString($totalRouletteWins); ?></div>
-              <div class="table-column text-left"><?php $totalRoulette = $totalRouletteBets + $totalRouletteWins; echo $Other->getFormatAmountString($totalRoulette); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Crash</div>
-              <div class="table-column text-left"><?php $totalCrashBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'crash_bet') $totalCrashBets += $value['amount']; echo $Other->getFormatAmountString($totalCrashBets); ?></div>
-              <div class="table-column text-left"><?php $totalCrashWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'crash_win') $totalCrashWins += $value['amount']; echo $Other->getFormatAmountString($totalCrashWins); ?></div>
-              <div class="table-column text-left"><?php $totalCrash = $totalCrashBets + $totalCrashWins; echo $Other->getFormatAmountString($totalCrash); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Coinflip</div>
-              <div class="table-column text-left"><?php $totalCoinflipBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'coinflip_bet' || $value['service'] == 'coinflip_join') $totalCoinflipBets += $value['amount']; echo $Other->getFormatAmountString($totalCoinflipBets); ?></div>
-              <div class="table-column text-left"><?php $totalCoinflipWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'coinflip_win') $totalCoinflipWins += $value['amount']; echo $Other->getFormatAmountString($totalCoinflipWins); ?></div>
-              <div class="table-column text-left"><?php $totalCoinflip = $totalCoinflipBets + $totalCoinflipWins; echo $Other->getFormatAmountString($totalCoinflip); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Jackpot</div>
-              <div class="table-column text-left"><?php $totalJackpotBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'jackpot_bet') $totalJackpotBets += $value['amount']; echo $Other->getFormatAmountString($totalJackpotBets); ?></div>
-              <div class="table-column text-left"><?php $totalJackpotWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'jackpot_win') $totalJackpotWins += $value['amount']; echo $Other->getFormatAmountString($totalJackpotWins); ?></div>
-              <div class="table-column text-left"><?php $totalJackpot = $totalJackpotBets + $totalJackpotWins; echo $Other->getFormatAmountString($totalJackpot); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Dice</div>
-              <div class="table-column text-left"><?php $totalDiceBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'dice_bet') $totalDiceBets += $value['amount']; echo $Other->getFormatAmountString($totalDiceBets); ?></div>
-              <div class="table-column text-left"><?php $totalDiceWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'dice_win') $totalDiceWins += $value['amount']; echo $Other->getFormatAmountString($totalDiceWins); ?></div>
-              <div class="table-column text-left"><?php $totalDice = $totalDiceBets + $totalDiceWins; echo $Other->getFormatAmountString($totalDice); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Unbox</div>
-              <div class="table-column text-left"><?php $totalUnboxBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'unbox_open') $totalUnboxBets += $value['amount']; echo $Other->getFormatAmountString($totalUnboxBets); ?></div>
-              <div class="table-column text-left"><?php $totalUnboxWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'unbox_win') $totalUnboxWins += $value['amount']; echo $Other->getFormatAmountString($totalUnboxWins); ?></div>
-              <div class="table-column text-left"><?php $totalUnbox = $totalUnboxBets + $totalUnboxWins; echo $Other->getFormatAmountString($totalUnbox); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Minesweeper</div>
-              <div class="table-column text-left"><?php $totalMinesweeperBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'minesweeper_bet') $totalMinesweeperBets += $value['amount']; echo $Other->getFormatAmountString($totalMinesweeperBets); ?></div>
-              <div class="table-column text-left"><?php $totalMinesweeperWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'minesweeper_win') $totalMinesweeperWins += $value['amount']; echo $Other->getFormatAmountString($totalMinesweeperWins); ?></div>
-              <div class="table-column text-left"><?php $totalMinesweeper = $totalMinesweeperBets + $totalMinesweeperWins; echo $Other->getFormatAmountString($totalMinesweeper); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Tower</div>
-              <div class="table-column text-left"><?php $totalTowerBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'tower_bet') $totalTowerBets += $value['amount']; echo $Other->getFormatAmountString($totalTowerBets); ?></div>
-              <div class="table-column text-left"><?php $totalTowerWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'tower_win') $totalTowerWins += $value['amount']; echo $Other->getFormatAmountString($totalTowerWins); ?></div>
-              <div class="table-column text-left"><?php $totalTower = $totalTowerBets + $totalTowerWins; echo $Other->getFormatAmountString($totalTower); ?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Plinko</div>
-              <div class="table-column text-left"><?php $totalPlinkoBets = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'plinko_bet') $totalPlinkoBets += $value['amount']; echo $Other->getFormatAmountString($totalPlinkoBets); ?></div>
-              <div class="table-column text-left"><?php $totalPlinkoWins = 0; foreach($stats['stats'] as $key => $value) if($value['service'] == 'plinko_win') $totalPlinkoWins += $value['amount']; echo $Other->getFormatAmountString($totalPlinkoWins); ?></div>
-              <div class="table-column text-left"><?php $totalPlinko = $totalPlinkoBets + $totalPlinkoWins; echo $Other->getFormatAmountString($totalPlinko); ?></div>
-            </div>
-          </div>
-          
-          <div class="table-footer">
-            <div class="table-row">
-              <div class="table-column text-left">Total:</div>
-              <div class="table-column text-left text-color"><?php echo $Other->getFormatAmountString($totalRouletteBets + $totalCrashBets + $totalCoinflipBets + $totalJackpotBets + $totalDiceBets + $totalUnboxBets + $totalMinesweeperBets + $totalTowerBets + $totalPlinkoBets); ?></div>
-              <div class="table-column text-left text-color"><?php echo $Other->getFormatAmountString($totalRouletteWins + $totalCrashWins + $totalCoinflipWins + $totalJackpotWins + $totalDiceWins + $totalUnboxWins + $totalMinesweeperWins + $totalTowerWins + $totalPlinkoWins); ?></div>
-              <div class="table-column text-left text-color"><?php echo $Other->getFormatAmountString($totalRoulette + $totalCrash + $totalCoinflip + $totalJackpot + $totalDice + $totalUnbox + $totalMinesweeper + $totalTower + $totalPlinko); ?></div>
-            </div>
-          </div>
-        </div>
-      </div>
-      
-      <div class="width-6 responsive text-left">
-        <div class="text-color mb-1 font-8">Offers stats</div>
-        
-        <div class="table-container">
-          <div class="table-header">
-            <div class="table-row">
-              <div class="table-column text-left">Offer</div>
-              <div class="table-column text-left">Count</div>
-              <div class="table-column text-left">Total</div>
-            </div>
-          </div>
-          
-          <div class="table-body">
-            <div class="table-row">
-              <div class="table-column text-left">Deposit</div>
-              <div class="table-column text-left"><?php echo $stats['deposits']['count'];?></div>
-              <div class="table-column text-left"><?php echo $Other->getFormatAmountString($stats['deposits']['total']);?></div>
-            </div>
-            
-            <div class="table-row">
-              <div class="table-column text-left">Withdraw</div>
-              <div class="table-column text-left"><?php echo $stats['withdraws']['count'];?></div>
-              <div class="table-column text-left"><?php echo $Other->getFormatAmountString($stats['withdraws']['total']);?></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  </section>
+  <?php } ?>
 </div>

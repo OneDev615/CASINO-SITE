@@ -230,7 +230,10 @@
 
 <script type="text/javascript">
 let isDebug = localStorage.getItem('vgowitch_debug_url');
-let BACKEND_URL = isDebug ? `https://${isDebug}` : '<?php echo $GLOBALS['siteurl']; ?>:<?php echo $GLOBALS['port']; ?>';
+let BACKEND_URL = isDebug
+  ? (/^https?:\/\//.test(isDebug) ? isDebug : `${window.location.protocol}//${isDebug}`)
+  : `${window.location.protocol}//${window.location.hostname}:${PORT}`;
+let DEFAULT_SLOT_THUMB = `${ROOT}template/img/home/Slots.png`;
 
 let popularSlots = ['SweetBonanza', 'GatesofOlympus', 'FruitParty2', 'FireHot100', 'BookOfRaDX6GT'];
 let popularLive = [];
@@ -255,10 +258,14 @@ let returnGameHtml = game => {
 
   displayedGameIds.push(game.identifier2);
 
+  const remoteThumb = game.image
+    ? game.image
+    : `https://api-prod.mortalsoft.net/i/${game.identifier2}.jpg`;
+
   return `
-    <a class="slots-game" href="/slots_game/${game.identifier2}" id="game_${game.title.toLowerCase()}">
+    <a class="slots-game" href="#" data-gameid="${game.identifier2}" id="game_${game.title.toLowerCase()}">
       <div class="game">
-        <img onerror="this.onerror=null;this.setAttribute('src', 'https://steamuserimages-a.akamaihd.net/ugc/885384897182110030/F095539864AC9E94AE5236E04C8CA7C2725BCEFF/');" src="https://api-prod.mortalsoft.net/i/${game.identifier2}.jpg" alt="${name}" />
+        <img src="${DEFAULT_SLOT_THUMB}" data-remote-src="${remoteThumb}" alt="${name}" />
 
         <div class="overlay"></div>
         <div class="provider">
@@ -273,6 +280,25 @@ let returnGameHtml = game => {
       </div>
     </a>
   `;
+};
+
+const hydrateGameThumbs = () => {
+  const imgs = document.querySelectorAll('img[data-remote-src]');
+  for (const img of imgs) {
+    const remote = img.getAttribute('data-remote-src');
+    if (!remote) continue;
+    if (img.getAttribute('data-loaded') === 'true') continue;
+
+    const probe = new Image();
+    probe.onload = () => {
+      img.src = remote;
+      img.setAttribute('data-loaded', 'true');
+    };
+    probe.onerror = () => {
+      img.setAttribute('data-loaded', 'true');
+    };
+    probe.src = remote;
+  }
 };
 
 let drawPopular = () => {
@@ -307,6 +333,7 @@ let drawPopular = () => {
 
   document.getElementById('games_popular_slots').innerHTML = pslots;
   document.getElementById('games_popular_live').innerHTML = plive;
+  hydrateGameThumbs();
 }
 
 let getGames = async (cb) => {
@@ -342,6 +369,7 @@ let getGames = async (cb) => {
 
   drawGames();
   drawPopular();
+  hydrateGameThumbs();
 
   if (cb) cb();
 }
@@ -382,6 +410,117 @@ let drawGames = () => {
   }
 
   document.getElementById('games').innerHTML = html;
+  hydrateGameThumbs();
 }
 
+</script>
+
+<style>
+  #slot_iframe_modal {
+    position: fixed;
+    inset: 0;
+    display: none;
+    z-index: 99999;
+    background: rgba(0,0,0,0.75);
+  }
+  #slot_iframe_modal[data-open="true"] { display: block; }
+  #slot_iframe_modal .inner {
+    position: absolute;
+    inset: 18px;
+    background: #0b0b0b;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #slot_iframe_modal .topbar {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    background: #0e0e0e;
+  }
+  #slot_iframe_modal .topbar .title { color: #fff; font-weight: 600; }
+  #slot_iframe_modal .topbar button {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+  }
+  #slot_iframe_modal iframe {
+    width: 100%;
+    height: calc(100% - 44px);
+    border: 0;
+    background: #000;
+  }
+  #slot_iframe_modal .msg {
+    padding: 14px;
+    color: #fff;
+  }
+</style>
+
+<div id="slot_iframe_modal" data-open="false" onclick="if(event.target.id==='slot_iframe_modal'){closeSlotIframe();}">
+  <div class="inner">
+    <div class="topbar">
+      <div class="title" id="slot_iframe_title">Loading...</div>
+      <button onclick="closeSlotIframe()">Close</button>
+    </div>
+    <div id="slot_iframe_body" class="msg">Loading game...</div>
+  </div>
+</div>
+
+<script type="text/javascript">
+  function closeSlotIframe() {
+    const modal = document.getElementById('slot_iframe_modal');
+    const body = document.getElementById('slot_iframe_body');
+    modal.setAttribute('data-open', 'false');
+    body.innerHTML = 'Loading game...';
+  }
+
+  async function openSlotGame(gameId) {
+    const modal = document.getElementById('slot_iframe_modal');
+    const title = document.getElementById('slot_iframe_title');
+    const body = document.getElementById('slot_iframe_body');
+
+    title.textContent = `Game ${gameId}`;
+    body.innerHTML = 'Loading game...';
+    modal.setAttribute('data-open', 'true');
+
+    try {
+      const r = await fetch(`${BACKEND_URL}/backend/getDemoGame/${encodeURIComponent(gameId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+
+      const raw = await r.text();
+      let data;
+      try { data = JSON.parse(raw); } catch (e) { data = null; }
+
+      if (!r.ok) {
+        const msg = (data && data.error) ? data.error : raw;
+        throw new Error(msg || 'Backend error');
+      }
+
+      if (!data) throw new Error(raw || 'Invalid JSON from backend.');
+
+      const gameUrl = data?.launch_options?.game_url;
+      if (!gameUrl) throw new Error('No game_url returned from backend.');
+
+      body.innerHTML = `<iframe allow="autoplay; fullscreen" src="${gameUrl}"></iframe>`;
+    } catch (e) {
+      body.innerHTML = `Could not start this game in iframe.<br/><br/>${String(e.message || e)}`;
+    }
+  }
+
+  $(document).on('click', 'a.slots-game', function(e) {
+    e.preventDefault();
+    const id = $(this).data('gameid');
+    if (!id) return;
+    openSlotGame(String(id));
+  });
 </script>

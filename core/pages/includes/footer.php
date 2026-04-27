@@ -1,4 +1,26 @@
 <div class="footer">
+	<div class="footer-site-nav">
+		<a class="<?php if($paths[0] == 'fair') echo 'active';?>" href="<?php echo $site['root'];?>fair">Provably Fair</a>
+		<a class="<?php if($paths[0] == 'profile') echo 'active';?>" href="<?php echo $site['root'];?>profile#r">Referrals</a>
+		<a class="<?php if($paths[0] == 'rewards') echo 'active';?>" href="<?php echo $site['root'];?>rewards">Rewards</a>
+		<a class="<?php if($paths[0] == 'leaderboard') echo 'active';?>" href="<?php echo $site['root'];?>leaderboard">Leaderboard</a>
+		<a class="<?php if($paths[0] == 'faq') echo 'active';?>" href="<?php echo $site['root'];?>faq">FAQ</a>
+		<a class="<?php if($paths[0] == 'support') echo 'active';?>" href="<?php echo $site['root'];?>support">Support</a>
+		<?php if((isset($user['rank']) && $user['rank'] == '1') || (isset($user['rank']) && $user['rank'] == '100')) { ?>
+		<a class="<?php if($paths[0] == 'admin') echo 'active';?>" href="<?php echo $site['root'];?>admin">Admin panel</a>
+		<?php } ?>
+	</div>
+
+	<div class="mobile-bottom-nav">
+		<a class="<?php if($paths[0] == 'fair') echo 'active';?>" href="<?php echo $site['root'];?>fair">Fair</a>
+		<a class="<?php if($paths[0] == 'rewards') echo 'active';?>" href="<?php echo $site['root'];?>rewards">Rewards</a>
+		<a class="<?php if($paths[0] == 'leaderboard') echo 'active';?>" href="<?php echo $site['root'];?>leaderboard">Board</a>
+		<a class="<?php if($paths[0] == 'support') echo 'active';?>" href="<?php echo $site['root'];?>support">Support</a>
+		<?php if((isset($user['rank']) && $user['rank'] == '1') || (isset($user['rank']) && $user['rank'] == '100')) { ?>
+		<a class="<?php if($paths[0] == 'admin') echo 'active';?>" href="<?php echo $site['root'];?>admin">Admin</a>
+		<?php } ?>
+	</div>
+
 	<div class="stats">
 		<div class="c">
 			<div class="val">
@@ -60,7 +82,7 @@
 		<li><a href="/">Home</a></li>
 	</ul>
 
-	<div class="crypto">
+<!-- 	<div class="crypto">
 		<p>Accepted currencies</p>
 
 		<div class="list">
@@ -73,15 +95,16 @@
 			<img src="<?php echo $site['root'];?>template/img/methods/Group 657.png" alt="" />
 			<img src="<?php echo $site['root'];?>template/img/methods/Vector-1.png" alt="" />
 		</div>
-	</div>
+	</div> -->
 
-	<div class="license">
+<!-- 	<div class="license">
 		<a href="<?php echo $site['root'];?>template/img/cert.png" target="_blank">
 			<img src="<?php echo $site['root'];?>template/img/license.png" alt="" /><p style="padding: 24px 5px 5px 5px;font-size: 12px;color: #727272;">&nbsp;&nbsp;&nbsp;&nbsp;<?php echo $site['name'];?> is operated by The Gaming Company S and N LTD. (Commercial register of Curaçao no.87909, Emancipatie &nbsp;&nbsp;&nbsp;&nbsp;Boulevard Dominico F. "Don" Martina 31, Curaçao) under a sublicense CIL pursuant to Master gaming License &nbsp;&nbsp;&nbsp;&nbsp;#5536/JAZ.</p>
 		</a>
-		<!--<div class="r">
+		<div class="r">
 			<p>We are awaiting for our license to become active.</p>
 			<p><a href="<?php echo $site['root'];?>template/img/cert.png" target="_blank">Click here</a> to see our certificate.</p>
-		</div>-->
-	</div>
+		</div>
+	</div> -->
+
 </div>

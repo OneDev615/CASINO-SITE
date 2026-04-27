@@ -2,6 +2,23 @@
 
 class User
 {
+    private function writeLoginAudit($type, $userid)
+    {
+        global $DataBase, $Other;
+        try {
+            $DataBase->Query("INSERT INTO `users_logins` SET `type` = :auth, `userid` = :userid, `ip` = :ip, `device` = :device, `location` = :loc, `time` = :timee");
+            $DataBase->Bind(":auth", $type);
+            $DataBase->Bind(":userid", $userid);
+            $DataBase->Bind(":ip", $Other->getUserIp());
+            $DataBase->Bind(":device", $Other->getUserDevice());
+            $DataBase->Bind(":loc", $Other->getUserLocation($Other->getUserIp()));
+            $DataBase->Bind(":timee",  time());
+            $DataBase->Execute();
+        } catch (Exception $e) {
+            // Audit log must never block authentication.
+        }
+    }
+
     public function auth_authByLogin($data, $callback)
     {
 	    global $DataBase, $Other;
@@ -20,21 +37,7 @@ class User
 
         $row1 = $DataBase->Single();
 
-        $DataBase->Query("INSERT INTO `users_logins` SET `type` = :auth, `userid` = :userid, `ip` = :ip, `device` = :device, `location` = :loc, `time` = :timee");
-        $DataBase->Bind(":auth", "auth_login");
-        $DataBase->Bind(":userid", $row1["userid"]);
-        $DataBase->Bind(":ip", $Other->getUserIp());
-        $DataBase->Bind(":device", $Other->getUserDevice());
-        $DataBase->Bind(":loc", $Other->getUserLocation($Other->getUserIp()));
-        $DataBase->Bind(":timee",  time()); 
-        
-        if (!$DataBase->Execute()) {
-            return $callback("User logged in with Auth unsuccessfully (1)"); //ERROR
-        }
-
-        if ($DataBase->RowCount() <= 0) {
-            return $callback("User logged in with Auth unsuccessfully (2)"); //ERROR
-        }
+        $this->writeLoginAudit("auth_login", $row1["userid"]);
 
         return $this->auth_checkSession($row1["userid"], $callback);
     }
@@ -79,14 +82,13 @@ class User
             return $callback("Username already taken"); //ERROR
         }
 
-        $userid = $Other->generateHexCode(24);
         $crypted_password = hash("sha256", $data["password"]);
 
         $name = $data["username"];
-        $avatar = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/avatars/fe/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
+        $avatar = "http://casino-site.test:8080/template/img/avatar1.png";
 
-        $DataBase->Query("INSERT INTO `users` SET `verified` = 0, `initialized` = 1, `userid` = :userid, `username` = :username, `email` = :email, `password` = :crpassword, `name` = :namee, `avatar` = :avatar, `time_create` = :timee");
-        $DataBase->Bind(":userid", $userid);
+        // DB schema uses AUTO_INCREMENT bigint userid. Do not generate string ids here.
+        $DataBase->Query("INSERT INTO `users` SET `verified` = 0, `initialized` = 1, `username` = :username, `email` = :email, `password` = :crpassword, `name` = :namee, `avatar` = :avatar, `time_create` = :timee");
         $DataBase->Bind(":username", $data["username"]);
         $DataBase->Bind(":email", $data["email"]);
         $DataBase->Bind(":crpassword", $crypted_password);
@@ -102,22 +104,9 @@ class User
             return $callback("User registered with Auth unsuccessfully (2)"); //ERROR
         }
 
-        $DataBase->Query("INSERT INTO `users_logins` SET `type` = :auth, `userid` = :userid, `ip` = :ip, `device` = :device, `location` = :loc, `time` = :timee");
-        $DataBase->Bind(":auth", "auth_register");
-        $DataBase->Bind(":userid", $userid);
-        $DataBase->Bind(":ip", $Other->getUserIp());
-        $DataBase->Bind(":loc", $Other->getUserLocation($Other->getUserIp()));
-        $DataBase->Bind(":device", $Other->getUserDevice());
-        $DataBase->Bind(":timee",  time()); 
+        $userid = $DataBase->LastID();
 
-
-        if (!$DataBase->Execute()) {
-            return $callback("User registered with Auth unsuccessfully (3)"); //ERROR
-        }
-
-        if ($DataBase->RowCount() <= 0) {
-            return $callback("User registered with Auth unsuccessfully (4)"); //ERROR
-        }
+        $this->writeLoginAudit("auth_register", $userid);
 
         $DataBase->Query("INSERT INTO `users_changes` SET `userid` = :userid, `change` = :email, `value` = :emval, `time` = :timee");
         $DataBase->Bind(":userid",  $userid); 
@@ -712,11 +701,12 @@ class User
     }
 
     public function isAdmin($rank) {
-        if(!isset($rank) || $rank == 0) {
-            return false;
-        } else {
-            return true;
-        }
+        // In this project ranks are defined in translations:
+        // 1 = Admin, 100 = Owner. Everything else is not allowed for admin actions.
+        if (!isset($rank)) return false;
+
+        $r = intval($rank);
+        return ($r === 1 || $r === 100);
     }
     
     public function FindUserByCookie($cookie) {
